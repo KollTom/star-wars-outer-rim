@@ -1,9 +1,12 @@
-node_modules/
-dist/
-data/
-desktop/release/
+/target
+**/*.rs.bk
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+screenshots/
+release-out/
+data/
 .DS_Store
-*.log

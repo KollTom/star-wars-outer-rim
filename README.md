@@ -1,80 +1,62 @@
-# STAR WARS: OUTER RIM
+# Star Wars: Outer Rim (v3.0 — Native Rust)
 
-> **Fan-made non-commercial project** built for playing with friends.
+A **pure native Rust** 3D open-world Star Wars life simulator built on **Bevy 0.16.1**, custom stylized **WGSL shaders**, rigged CC0 3D models, **Axum/SQLite/WebSocket** dedicated multiplayer server, and an unslopped **Star Wars Jedi: Survivor / Outlaws**-inspired UI.
 
-A GPU-accelerated 3D first-person **Star Wars Open-World Sandbox Life Simulator** for **Windows & Linux** desktop with online multiplayer, offline singleplayer, WebRTC **Holo-Phone Voice Chat**, and self-hostable **VPS Cloud Sync**.
+No browser, no Electron, no Node.js runtime required.
 
-## One-Click Downloads (GitHub Releases)
+---
 
-Grab the latest builds directly from the Releases page:
-👉 **[https://github.com/KollTom/star-wars-outer-rim/releases/latest](https://github.com/KollTom/star-wars-outer-rim/releases/latest)**
+## Visual & UI Overhaul (v3.0)
 
-- **Windows Client (Installer)**: `StarWars-OuterRim-Windows-Setup.exe`
-- **Windows Client (Portable)**: `StarWars-OuterRim-Windows-Portable.exe`
-- **Linux Client**: `StarWars-OuterRim-Linux.AppImage` or `StarWars-OuterRim-Linux.tar.gz`
-- **Dedicated Server (Linux VPS)**: `StarWars-OuterRim-Server-Linux.tar.gz` *(run `./start-server.sh`)*
-- **Dedicated Server (Windows)**: `StarWars-OuterRim-Server-Windows.zip` *(double-click `start-server.bat`)*
+- **Native Rust Engine (`Bevy 0.16.1` + `wgpu` + Vulkan / DX12)**: Smooth, GPU-driven 3D desktop performance with native audio (`rodio` / `cpal`) and bundled SQLite persistence.
+- **Stylized Readability (*PEAK* / *RV There Yet?* target)**: Custom WGSL `ExtendedMaterial` (`assets/shaders/stylized_pbr.wgsl`) featuring a soft 3-band sunlight ramp, cool-tinted luminous shadows, hemisphere ambient lift, selective ink contours & warm Fresnel rim highlights on characters/ships/interactables only, procedural sky domes with Tatooine twin suns and Endor's gas giant crescent, linear horizon-matched fog, `TonyMcMapface` tonemapping, and restrained selective bloom.
+- **Upgraded 3D Models (CC0 1.0)**: Curated rigged Quaternius characters, animated droids/enemies, modular starships, weapons, nature flora, and Kenney Space Kit settlements — unified automatically at load time into the game's stylized shader pipeline (including forcing lit rendering on Kenney assets).
+- **Unslopped Star Wars UI**: Warm Durasteel Graphite palette (`#0c0e11`–`#232832`) with tarnished Beskar Amber (`#d99b38`) single accent, 45° chamfered signature panels, custom 16px vector line icons (zero emojis), embedded `Chakra Petch` / `Barlow` / `IBM Plex Mono` fonts, painted Outer Rim spaceport launch artwork, golden perspective Opening Crawl, minimal diegetic HUD, and unified `[Tab]` Command Datapad.
 
-## Key Features
+---
 
-- **8 Iconic 600×600m Planets with Living Civilizations**:
-  *Tatooine*, *Naboo*, *Hoth*, *Mustafar*, *Coruscant*, *Kashyyyk*, *Mandalore*, and *Endor* — each rendered with GPU-instanced biome props, ambient cruising sky starships, and **2–3 distinct settlements** featuring tiered Armorsmiths, Weaponsmiths, Droid Engineers, Merchants, and Force Keepers (no rigid linear thrift waypoints!).
-- **Multi-Hero Hangar & Locked Identities**:
-  Save up to **8 separate Heroes** (*Jedi Survivor*, *Rebel Slicer*, *Mandalorian Hunter*, *Corellian Smuggler*, *Clone Architect*) across 6 species (*Human, Twi'lek, Zabrak, Togruta, Tactical Droid, Wookiee*). Each hero starts with a rich **Origin Lore Backstory** and custom starter gear, and its identity is permanently locked after creation.
-- **Cinematic Presentation & Adaptive Music**:
-  Tilted golden Star Wars-style **Opening Crawl** with procedural orchestral brass/strings/Force/combat Web Audio synthesizer and smooth planet arrival banners.
-- **Custom Fabrication Machines** (buildable on bases **AND** right on your starship deck!):
-  - **Weapon Forge (`K`)**: Custom Blasters & Lightsabers (classic, curved, crossguard, double-blade + Kyber colors). Tech Specialists craft up to **45% cheaper & 20%+ stronger!**
-  - **Armorsmith Forge**: Custom armor sets (`Plastoid → Durasteel → Phrik → Beskar`), pauldrons, capes, colors, and **Helmets OR sleek Holo-Glasses** with built-in **Minimap**, **Weakspot Scanner**, and **Enemy Marking**. Master Forges like Mandalore's *Great Beskar Forge* grant **+10% armor quality**!
-  - **Mini-Droid Fabricator**: Design custom companion robots (`BD-Explorer`, `R-Series Astromech`, `Viper Probe`, `IG-Micro`) with AI roles (*Combat*, *Medic*, *Miner*, *Slicer*) that follow, fight, mine, heal, and auto-revive you solo!
-  - **Modular Starship Designer (`J`) & Hyperspace Map (`H`)**: Customize hulls, wings, engines, cannons, hyperdrive rings, and cargo pods; pilot anywhere, land anywhere, and build base stations directly onto your ship deck so they travel across planets!
-- **Force Training & Upgraded Combat Physics**:
-  Meditation Focus minigame + live **Marksman-H Training Drone** deflect practice. Unlocks Force Push (`Z`), Force Sense (`C`), **Force Leap Double Jump** (`Space ×2` at Force Lv 3), Force Pull (`X`), Deflect Mastery, and Alignment Ultimates (`G`). Includes **Boomerang Lightsaber Throw (`U` / Middle-Click)**, **3D swing arcs**, **Dodge Dash (`Q` / `Alt`)**, hitstop, camera shake, and floating Weakspot `CRIT!` damage numbers.
-- **Smart Tactical Systems**:
-  - **Circular Helmet/Glasses Minimap** + **Full Sector Map (`N`)** with clickable Navigation Waypoints
-  - **A.R.I.A.-7 Tactical Holo-AI (`I`)** for contextual lore, crafting, Force, and exploration guidance
-  - **Holo-Phone WebRTC Voice Chat (`P`)** for Planet/Galaxy voice channels, 1-on-1 direct Holo-Calls, and **SOS Rescue Coordinate Broadcasts**
-- **Anti-Strand Rules**:
-  No free teleportation! In multiplayer, broadcast SOS coords (`P`) so friends can fly to pick you up. In solo mode, press **`Esc` → Return Home** (and rejoining also places you safely home) — resets planet enemy HP & active sub-mission steps while preserving **100% of permanent progress, builds, weapons, armor, droids & ships**.
-- **Desktop Efficiency & Cloud Sync**:
-  GPU-accelerated Electron desktop app with `Low / Medium / High` graphics presets, live FPS counter, and automatic **Offline → VPS Cloud Sync** using Node 22 native SQLite.
+## Key Gameplay Systems
 
-## Controls Reference
+- **8 Explorable Planets (600×600m each)**: Tatooine, Naboo, Hoth, Mustafar, Coruscant, Kashyyyk, Mandalore, and Endor — each with unique terrain generation, biome weather, sky shader, tiered civilizations, and wandering patrols/bosses.
+- **5 Immutable Hero Archetypes × 6 Species**: Jedi Survivor, Rebel Slicer, Mandalorian Hunter, Corellian Smuggler, and Clone Architect (up to 8 separate hero saves per account).
+- **Lightsaber, Blaster & Force Combat**: 4 saber hilt styles (Classic, Curved, Crossguard, Double), Right-Click blaster bolt deflection, Force Push `[Z]`, Force Dash `[Q]`, Force Leap double jump (Lv 3), Jetpack flight, weakspot crits, and `[F]` enemy marking.
+- **Crafting & Forges**: Weapon Forge, Armorsmith & Visor Forge (armor sets, capes, pauldrons, AR Holo-Glasses with built-in radar), Mini-Droid Fabricator (companion BD/Astromech/Probe/IG droids), and Shipyard Bay.
+- **Starships, Speeders & Building**: Board parked starships `[E]`, fly across planets, trigger 3D Hyperspace Jumps `[H]`, ride Hover Speeders `[6]`, and construct 24 base pieces `[B]` synced to multiplayer.
+- **Solo Offline + Cloud Sync Multiplayer**: Play completely offline with local saves (`save.json`), or enter a dedicated server IP to register, auto-sync progress (with strict immutable identity checks), share builds, chat, voice rooms, Holo-Phone calls, and rescue beacons.
+- **Anti-Softlock Protection**: Escape menu includes **Return to Home Spawn** (preserves all progress, resets enemy HP & active sub-step).
+
+---
+
+## Controls
 
 | Key | Action |
 |---|---|
-| `WASD` | Move / Pilot Ship |
-| `Mouse` | Look (Double-click canvas to lock cursor, or click-drag) |
-| `Space` | Jump / **Force Leap Double Jump** (F-Lv 3+) / Hold for **Jetpack** / Fly Up |
-| `Q` / `Alt` | Momentum **Dodge Dash** (in combat) / Cycle Build (Build Mode) |
-| `U` / `MMB` | Boomerang **Lightsaber Throw** |
-| `LMB` / `RMB` | Attack / Fire / Mine / Place Build · Block & **Deflect Bolts** / ADS / Dismantle |
-| `1–6` | Lightsaber · Blaster · Mining Laser · Build Tool · Bacta Medkit · Hover Speeder |
-| `B` | Toggle Build Mode (Planets & Ship Deck!) |
-| `T` / `F` | Cycle **Helmet/Glasses Visor** · **Mark Enemy** for squad |
-| `Z / X / C / G` | Force Push / Pull / Sense / Alignment Ultimate |
-| `K` / `J` / `H` | Fabrication Workbench · Ship Designer · 8-Planet Hyperspace Map |
-| `N` / `I` / `P` | Full Sector Map · A.R.I.A.-7 Holo-AI · **Holo-Phone Voice Chat & SOS** |
-| `M` / `V` / `L` | Lore Codex & Optional Missions · 1st/3rd Person · Land Ship |
-| `Esc` | **Pause Menu** (Anti-Strand **Return Home**, Graphics & Volume) |
+| `WASD` / `Shift` / `Space` | Move / Sprint / Jump (Double Jump at Force Lv 3, hold for Jetpack) |
+| `Mouse` / `Left-Click` / `Right-Click` | Look / Attack or Place / Deflect bolts |
+| `1–6` | Primary, Sidearm, Harvest, Build, Medkit, Hover Speeder |
+| `E` | Interact (NPC, Forge Station, Resource Node, Board/Land Ship) |
+| `V` | Toggle First-Person / Third-Person camera |
+| `T` / `F` | Cycle Helmet Visor / Mark Hostile |
+| `Z` / `Q` | Force Push / Force Dash |
+| `B` / `G` / `[` `]` | Toggle Build Mode / Rotate / Cycle Piece |
+| `Tab` | Unified Command Datapad (`K` Forge, `J` Ship, `H` Galaxy, `N` Sector, `I` A.R.I.A.-7, `P` Phone, `M` Lore) |
+| `Enter` / `Esc` | Squad Comms / Pause Menu |
 
-## Self-Hosting the VPS Server
+---
 
-### Option 1: One-Click Release Package
-Download `StarWars-OuterRim-Server-Linux.tar.gz` or `StarWars-OuterRim-Server-Windows.zip` from Releases, extract, and run `./start-server.sh` (Linux) or `start-server.bat` (Windows). Open TCP port `3001`. Requires Node.js 22.5+.
+## Downloads & Hosting
 
-### Option 2: Docker Compose
-```bash
-docker compose up -d --build
-```
+Download pre-built Windows & Linux client and server binaries from the [Releases](https://github.com/KollTom/star-wars-outer-rim/releases) page:
 
-## Development & Building from Source
+- `StarWars-OuterRim-Windows-x64.zip` — extract and run `starwars-outer-rim.exe`
+- `StarWars-OuterRim-Linux-x64.tar.gz` — extract and run `./run-game.sh`
+- `StarWars-OuterRim-Server-Windows-x64.zip` — extract and run `start-server.bat`
+- `StarWars-OuterRim-Server-Linux-x64.tar.gz` — extract and run `./start-server.sh` (or `docker compose up -d`)
+
+## Building from Source
 
 ```bash
-npm install
-npm run build
-npm test
-npm run dev          # Starts VPS server (:3001) + Vite client (:5173)
-npm run build:win    # Builds Windows .exe setup & portable
-npm run build:linux  # Builds Linux AppImage & tar.gz
+cargo test -p starwars-shared -p starwars-outer-rim-server
+cargo build --release --workspace
+./target/release/starwars-outer-rim
 ```

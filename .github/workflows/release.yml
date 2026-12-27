@@ -1,4 +1,4 @@
-name: Build & Publish Releases
+name: Build & Publish Native Rust Releases
 
 on:
   push:
@@ -10,97 +10,91 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: false
+  test:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install dependencies
-        run: npm install
-      - name: Build shared, server & client
-        run: npm run build
-      - name: Package Windows client (.exe setup & portable)
-        run: npm run dist:win --workspace=@starfront/desktop
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux audio and display dev libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libwayland-dev libxkbcommon-dev pkg-config
+      - name: Run shared and server tests
+        run: cargo test -p starwars-shared -p starwars-outer-rim-server
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Windows release binaries (client + dedicated server)
+        run: cargo build --release --workspace
+      - name: Package Windows client & server ZIPs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win-client, dist-win-server, release-out | Out-Null
+          Copy-Item target/release/starwars-outer-rim.exe dist-win-client/
+          Copy-Item -Recurse assets dist-win-client/assets
+          Copy-Item server-scripts/SERVER-README.txt dist-win-client/README-CONTROLS.txt
+          Compress-Archive -Path dist-win-client/* -DestinationPath release-out/StarWars-OuterRim-Windows-x64.zip -Force
+
+          Copy-Item target/release/starwars-outer-rim-server.exe dist-win-server/
+          Copy-Item server-scripts/start-server.bat, server-scripts/SERVER-README.txt dist-win-server/
+          Compress-Archive -Path dist-win-server/* -DestinationPath release-out/StarWars-OuterRim-Server-Windows-x64.zip -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-client
-          path: |
-            desktop/release/*.exe
+          name: windows-releases
+          path: release-out/*.zip
 
   build-linux:
-    runs-on: ubuntu-latest
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: false
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install dependencies
-        run: npm install
-      - name: Build shared, server & client
-        run: npm run build
-      - name: Package Linux client (AppImage & tar.gz)
-        run: npm run dist:linux --workspace=@starfront/desktop
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-client
-          path: |
-            desktop/release/*.AppImage
-            desktop/release/*.tar.gz
-
-  build-server:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install & build server
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux audio and display dev libraries
         run: |
-          npm install --workspace=@starfront/shared --workspace=@starfront/server --include-workspace-root
-          npm run build:server
-      - name: Package & smoke-test 1-click Dedicated Server bundles
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libwayland-dev libxkbcommon-dev pkg-config mold
+      - name: Build Linux release binaries (client + dedicated server)
+        env:
+          RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+        run: cargo build --release --workspace
+      - name: Package Linux client & server tarballs and smoke-test server
         run: |
           set -euo pipefail
-          PKG_DIR="/tmp/srv-pkg"
-          rm -rf "$PKG_DIR"
-          mkdir -p "$PKG_DIR/shared" "$PKG_DIR/server"
-          cp -r shared/dist shared/package.json "$PKG_DIR/shared/"
-          cp -r server/dist server/package.json server/Dockerfile "$PKG_DIR/server/"
-          cp server/scripts/start-server.sh server/scripts/start-server.bat server/scripts/SERVER-README.txt "$PKG_DIR/"
-          cp docker-compose.yml "$PKG_DIR/"
-          chmod +x "$PKG_DIR/start-server.sh"
-          printf '{"name":"starwars-outer-rim-server","private":true,"type":"module"}\n' > "$PKG_DIR/package.json"
-          npm --prefix "$PKG_DIR" install --omit=dev ws@8.18.0 --no-save
-          mkdir -p "$PKG_DIR/node_modules/@starfront"
-          cp -r "$PKG_DIR/shared" "$PKG_DIR/node_modules/@starfront/shared"
+          mkdir -p dist-lin-client dist-lin-server release-out
+          cp target/release/starwars-outer-rim dist-lin-client/
+          cp server-scripts/run-game.sh dist-lin-client/
+          chmod +x dist-lin-client/starwars-outer-rim dist-lin-client/run-game.sh
+          cp -r assets dist-lin-client/assets
+          tar -czf release-out/StarWars-OuterRim-Linux-x64.tar.gz -C dist-lin-client .
 
-          # Smoke test standalone packaged server
-          PORT=3099 HOST=127.0.0.1 DB_PATH=:memory: node "$PKG_DIR/server/dist/index.js" &
-          SRV_PID=$!
-          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          cp target/release/starwars-outer-rim-server dist-lin-server/
+          cp server-scripts/start-server.sh server-scripts/SERVER-README.txt docker-compose.yml Dockerfile.server dist-lin-server/
+          chmod +x dist-lin-server/starwars-outer-rim-server dist-lin-server/start-server.sh
+
+          PORT=3099 HOST=127.0.0.1 DB_PATH=:memory: ./dist-lin-server/starwars-outer-rim-server &
+          PID=$!
+          trap "kill $PID 2>/dev/null || true" EXIT
           sleep 1.5
-          curl -sf http://127.0.0.1:3099/api/health
-          kill $SRV_PID
-          wait $SRV_PID 2>/dev/null || true
+          curl -sf http://127.0.0.1:3099/api/health | grep -q '"version":"3.0.0"'
+          kill $PID
+          wait $PID 2>/dev/null || true
           trap - EXIT
 
-          tar -czf StarWars-OuterRim-Server-Linux.tar.gz -C "$PKG_DIR" .
-          (cd "$PKG_DIR" && zip -qr "$OLDPWD/StarWars-OuterRim-Server-Windows.zip" .)
+          tar -czf release-out/StarWars-OuterRim-Server-Linux-x64.tar.gz -C dist-lin-server .
       - uses: actions/upload-artifact@v4
         with:
-          name: dedicated-server
-          path: |
-            StarWars-OuterRim-Server-Linux.tar.gz
-            StarWars-OuterRim-Server-Windows.zip
+          name: linux-releases
+          path: release-out/*.tar.gz
 
   publish-release:
-    needs: [build-windows, build-linux, build-server]
+    needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -110,16 +104,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v2.0.0' }}
-          name: "STAR WARS: OUTER RIM ${{ github.ref_type == 'tag' && github.ref_name || 'v2.0.0' }}"
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v3.0.0' }}
+          name: "STAR WARS: OUTER RIM ${{ github.ref_type == 'tag' && github.ref_name || 'v3.0.0' }}"
           generate_release_notes: true
           body: |
-            ### One-Click Downloads
-            - **Windows Client (Installer)**: `StarWars-OuterRim-Windows-Setup.exe`
-            - **Windows Client (Portable)**: `StarWars-OuterRim-Windows-Portable.exe`
-            - **Linux Client**: `StarWars-OuterRim-Linux.AppImage` or `StarWars-OuterRim-Linux.tar.gz`
-            - **Dedicated VPS Server (Linux)**: `StarWars-OuterRim-Server-Linux.tar.gz` (extract & run `./start-server.sh`)
-            - **Dedicated Server (Windows)**: `StarWars-OuterRim-Server-Windows.zip` (extract & double-click `start-server.bat`)
+            ### Native Rust Desktop & Dedicated Server Downloads (Zero Browser, Zero Node.js)
 
-            Requires Node.js 22.5+ only for the standalone server (or use Docker Compose).
+            - **Windows 64-bit Client**: `StarWars-OuterRim-Windows-x64.zip` — extract and run `starwars-outer-rim.exe`
+            - **Linux 64-bit Client**: `StarWars-OuterRim-Linux-x64.tar.gz` — extract and run `./run-game.sh`
+            - **Windows Dedicated Server**: `StarWars-OuterRim-Server-Windows-x64.zip` — extract and run `start-server.bat`
+            - **Linux VPS Dedicated Server**: `StarWars-OuterRim-Server-Linux-x64.tar.gz` — extract and run `./start-server.sh`
+
+            All assets (rigged CC0 3D models, stylized WGSL shaders, fonts, hero artwork) are bundled directly beside the client executable.
           files: release-assets/*

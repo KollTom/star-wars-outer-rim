@@ -1,16 +1,16 @@
 services:
-  starwars-server:
+  outer-rim-server:
     build:
       context: .
-      dockerfile: server/Dockerfile
+      dockerfile: Dockerfile.server
     container_name: starwars-outer-rim-server
     restart: unless-stopped
     ports:
       - "3001:3001"
     environment:
-      - PORT=3001
-      - HOST=0.0.0.0
-      - DB_PATH=/app/data/starwars-outer-rim.sqlite
-      - SERVER_NAME=Star Wars: Outer Rim Dedicated Server
+      PORT: "3001"
+      HOST: "0.0.0.0"
+      DB_PATH: "/data/starwars_outer_rim.sqlite"
+      SERVER_NAME: "Star Wars: Outer Rim Dedicated Server"
     volumes:
-      - ./data:/app/data
+      - ./data:/data
