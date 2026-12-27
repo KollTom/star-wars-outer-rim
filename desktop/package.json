@@ -16,6 +16,7 @@
   "build": {
     "appId": "com.kolltom.starwars.outerrim",
     "productName": "Star Wars Outer Rim",
+    "npmRebuild": false,
     "directories": {
       "output": "release"
     },

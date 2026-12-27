@@ -12,6 +12,8 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +33,8 @@ jobs:
 
   build-linux:
     runs-on: ubuntu-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,24 +64,34 @@ jobs:
         run: |
           npm install --workspace=@starfront/shared --workspace=@starfront/server --include-workspace-root
           npm run build:server
-      - name: Package 1-click Dedicated Server bundles
+      - name: Package & smoke-test 1-click Dedicated Server bundles
         run: |
-          mkdir -p srv-pkg/shared srv-pkg/server
-          cp -r shared/dist shared/package.json srv-pkg/shared/
-          cp -r server/dist server/package.json server/Dockerfile srv-pkg/server/
-          cp server/scripts/start-server.sh server/scripts/start-server.bat server/scripts/SERVER-README.txt srv-pkg/
-          cp docker-compose.yml srv-pkg/
-          chmod +x srv-pkg/start-server.sh
-          cd srv-pkg && npm install --omit=dev ws@8.18.0 --no-save
-          cd ..
-          # Point workspace dependency inside packaged server cleanly
-          node -e '
-            const fs = require("node:fs");
-            fs.mkdirSync("srv-pkg/node_modules/@starfront", { recursive: true });
-            fs.cpSync("srv-pkg/shared", "srv-pkg/node_modules/@starfront/shared", { recursive: true });
-          '
-          tar -czf StarWars-OuterRim-Server-Linux.tar.gz -C srv-pkg .
-          cd srv-pkg && zip -qr ../StarWars-OuterRim-Server-Windows.zip .
+          set -euo pipefail
+          PKG_DIR="/tmp/srv-pkg"
+          rm -rf "$PKG_DIR"
+          mkdir -p "$PKG_DIR/shared" "$PKG_DIR/server"
+          cp -r shared/dist shared/package.json "$PKG_DIR/shared/"
+          cp -r server/dist server/package.json server/Dockerfile "$PKG_DIR/server/"
+          cp server/scripts/start-server.sh server/scripts/start-server.bat server/scripts/SERVER-README.txt "$PKG_DIR/"
+          cp docker-compose.yml "$PKG_DIR/"
+          chmod +x "$PKG_DIR/start-server.sh"
+          printf '{"name":"starwars-outer-rim-server","private":true,"type":"module"}\n' > "$PKG_DIR/package.json"
+          npm --prefix "$PKG_DIR" install --omit=dev ws@8.18.0 --no-save
+          mkdir -p "$PKG_DIR/node_modules/@starfront"
+          cp -r "$PKG_DIR/shared" "$PKG_DIR/node_modules/@starfront/shared"
+
+          # Smoke test standalone packaged server
+          PORT=3099 HOST=127.0.0.1 DB_PATH=:memory: node "$PKG_DIR/server/dist/index.js" &
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          sleep 1.5
+          curl -sf http://127.0.0.1:3099/api/health
+          kill $SRV_PID
+          wait $SRV_PID 2>/dev/null || true
+          trap - EXIT
+
+          tar -czf StarWars-OuterRim-Server-Linux.tar.gz -C "$PKG_DIR" .
+          (cd "$PKG_DIR" && zip -qr "$OLDPWD/StarWars-OuterRim-Server-Windows.zip" .)
       - uses: actions/upload-artifact@v4
         with:
           name: dedicated-server

@@ -1,8 +1,8 @@
 {
-  "name": "starfront-outer-rim",
-  "version": "1.0.0",
+  "name": "star-wars-outer-rim",
+  "version": "2.0.0",
   "private": true,
-  "description": "STARFRONT: OUTER RIM — 3D Star Wars-inspired Open-World Sandbox Life Simulator with online multiplayer, offline singleplayer, and VPS cloud sync",
+  "description": "STAR WARS: OUTER RIM — Fan-made 3D Open-World Sandbox Life Simulator",
   "workspaces": [
     "shared",
     "server",
