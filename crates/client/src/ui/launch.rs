@@ -62,7 +62,7 @@ pub fn render_launch_ui(
                         let (bar, _) = ui.allocate_exact_size(egui::vec2(3.0, 16.0), egui::Sense::hover());
                         ui.painter().rect_filled(bar, 0.0, ACCENT_AMBER);
                         ui.label(
-                            egui::RichText::new("Galactic Sandbox · v3.0")
+                            egui::RichText::new("Galactic Sandbox · v4.0")
                                 .font(font_mono(12.0))
                                 .color(TEXT_SECONDARY),
                         );

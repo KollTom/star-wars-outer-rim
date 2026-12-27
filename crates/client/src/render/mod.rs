@@ -1,9 +1,11 @@
 pub mod lighting;
+pub mod pbr_library;
 pub mod sky_dome;
 pub mod stylized_material;
 
 use bevy::prelude::*;
 use lighting::*;
+use pbr_library::*;
 use sky_dome::*;
 use stylized_material::*;
 
@@ -16,7 +18,8 @@ impl Plugin for StylizedRenderPlugin {
             MaterialPlugin::<SkyDomeMaterial>::default(),
         ))
         .init_resource::<CurrentLightingState>()
-        .add_systems(Startup, (setup_lighting, setup_sky_dome))
+        .init_resource::<PbrLibrary>()
+        .add_systems(Startup, (setup_lighting, setup_sky_dome, init_pbr_library))
         .add_systems(
             Update,
             (

@@ -102,7 +102,7 @@ pub fn render_datapad(
                         DatapadTab::WeaponForge => draw_weapon_forge(ui, &mut session, &audio),
                         DatapadTab::ArmorAndHelm => draw_armor_forge(ui, &mut session, &audio),
                         DatapadTab::DroidFab => draw_droid_fab(ui, &mut session, &audio),
-                        DatapadTab::Shipyard => draw_shipyard(ui, &mut session, &audio),
+                        DatapadTab::Shipyard => draw_shipyard(ui, &mut session, &mut wstate, &audio),
                         DatapadTab::GalaxyMap => draw_galaxy_map(ui, &ui_assets, &mut session, &audio, &mut next_mode),
                         DatapadTab::SectorMap => draw_sector_map(ui, &session, &enemy_q),
                         DatapadTab::ForceTraining => draw_force_training(ui, &mut session, &audio),
@@ -277,19 +277,43 @@ fn draw_armor_forge(ui: &mut egui::Ui, session: &mut GameSession, audio: &AudioE
         }
     });
     let mat = &ARMOR_MATERIALS[session.armor_mat_idx.min(ARMOR_MATERIALS.len() - 1)];
-    let (armor_prev, a_cost) = craft_armor(
+    ui.add_space(10.0);
+    ui.label(egui::RichText::new("Custom tactical features (select up to 2)").font(font_display(14.0)).color(TEXT_PRIMARY));
+    ui.add_space(4.0);
+    for feat in ARMOR_FEATURE_CATALOG {
+        let selected = session.armor_selected_features.contains(&feat.id);
+        let at_cap = !selected && session.armor_selected_features.len() >= 2;
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(!at_cap || selected, |ui| {
+                let mut chk = selected;
+                if ui.checkbox(&mut chk, egui::RichText::new(feat.name).font(font_body(12.5)).color(if selected { ACCENT_AMBER_HI } else { TEXT_PRIMARY })).changed() {
+                    if chk {
+                        if session.armor_selected_features.len() < 2 {
+                            session.armor_selected_features.push(feat.id);
+                        }
+                    } else {
+                        session.armor_selected_features.retain(|f| *f != feat.id);
+                    }
+                }
+            });
+            ui.label(egui::RichText::new(feat.description).font(font_body(11.5)).color(TEXT_MUTED));
+        });
+    }
+    let (armor_prev, a_cost) = craft_armor_with_features(
         &session.armor_name, mat.id, &session.armor_primary, &session.armor_accent,
-        session.armor_pauldrons, session.armor_cape, &session.armor_cape_color,
-        hero.tech_level, hero.identity.archetype, 2,
+        "", session.armor_pauldrons, session.armor_cape, &session.armor_cape_color,
+        &session.armor_selected_features, hero.tech_level, hero.identity.archetype, 2,
     );
-    ui.add_space(6.0);
-    ui.label(egui::RichText::new(format!("Mitigation {:.0}% · Shield +{} · Cost: {}", armor_prev.armor_bonus * 100.0, armor_prev.shield_bonus, format_cost(&a_cost))).font(font_mono(11.5)).color(ACCENT_AMBER_HI));
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new(format!("Mitigation {:.0}% · Shield +{} · Features {} · Cost: {}", armor_prev.armor_bonus * 100.0, armor_prev.shield_bonus, armor_prev.features.len(), format_cost(&a_cost))).font(font_mono(11.5)).color(ACCENT_AMBER_HI));
     ui.add_enabled_ui(has_resources(&hero.inventory, &a_cost), |ui| {
         if primary_button(ui, "Forge armor set", egui::vec2(170.0, 36.0)).clicked() {
+            let grants_jp = armor_prev.features.contains(&ArmorFeature::JetpackThrusters);
             if let Some(hm) = session.active_hero_mut() {
                 spend_resources(&mut hm.inventory, &a_cost);
                 hm.max_hp += armor_prev.shield_bonus;
                 hm.hp = hm.max_hp;
+                if grants_jp { hm.has_jetpack = true; }
                 hm.equipped_armor_id = Some(armor_prev.id.clone());
                 hm.armors.push(armor_prev.clone());
                 hm.stats.armors_crafted += 1;
@@ -384,45 +408,223 @@ fn draw_droid_fab(ui: &mut egui::Ui, session: &mut GameSession, audio: &AudioEng
     });
 }
 
-fn draw_shipyard(ui: &mut egui::Ui, session: &mut GameSession, audio: &AudioEngine) {
+fn draw_shipyard(ui: &mut egui::Ui, session: &mut GameSession, wstate: &mut WorldState, audio: &AudioEngine) {
     ui.label(egui::RichText::new("Shipyard bay").font(font_display(24.0)).color(TEXT_PRIMARY));
     let Some(ship) = session.active_ship().cloned() else { return };
     ui.label(egui::RichText::new(format!("{} · {} · Parked on {}", ship.name, ship.hull_class, planet_def(ship.parked_planet).name)).font(font_body(13.0)).color(TEXT_SECONDARY));
-    ui.add_space(12.0);
-    egui::Frame::NONE.fill(BG_CARD).stroke(egui::Stroke::new(1.0, HAIRLINE)).inner_margin(16.0).corner_radius(4.0).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(format!("Hull  {}", ship.stats.hull_hp)).font(font_mono(12.5)).color(TEXT_PRIMARY));
-            ui.label(egui::RichText::new(format!("Speed  {}", ship.stats.speed)).font(font_mono(12.5)).color(TEXT_SECONDARY));
-            ui.label(egui::RichText::new(format!("Cargo  {}", ship.stats.cargo)).font(font_mono(12.5)).color(TEXT_SECONDARY));
-            ui.label(egui::RichText::new(format!("Firepower  {}", ship.stats.firepower)).font(font_mono(12.5)).color(TEXT_SECONDARY));
-            ui.label(egui::RichText::new(format!("Hyperdrive  x{:.2}", ship.stats.hyperdrive_speed)).font(font_mono(12.5)).color(ACCENT_AMBER_HI));
-        });
+    ui.add_space(10.0);
+
+    // 3 Chamfered Sub-tabs
+    ui.horizontal(|ui| {
+        for (idx, label) in [(0u8, "Fleet & Dealership"), (1, "Modular Builder"), (2, "Cabin & Home")] {
+            let active = session.shipyard_subtab == idx;
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(168.0, 32.0), egui::Sense::click());
+            draw_chamfered_panel(ui.painter(), r, 5.0, if active { BG_RAISED } else { BG_CARD }, if active { ACCENT_AMBER } else { HAIRLINE }, active);
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, font_display(12.5), if active { TEXT_PRIMARY } else { TEXT_SECONDARY });
+            if resp.clicked() {
+                session.shipyard_subtab = idx;
+                audio.play_sfx(SfxKind::UiClick, session.save.settings.master_volume);
+            }
+        }
     });
-    ui.add_space(14.0);
-    ui.label(egui::RichText::new("Install modules").font(font_display(15.0)).color(TEXT_PRIMARY));
+    ui.add_space(12.0);
+
     let credits = session.active_hero().map(|h| h.credits).unwrap_or(0);
-    for m in SHIP_MODULES {
-        ui.horizontal(|ui| {
-            ui.allocate_ui(egui::vec2(210.0, 26.0), |ui| {
-                ui.label(egui::RichText::new(m.name).font(font_body(13.0)).color(TEXT_PRIMARY));
+    match session.shipyard_subtab {
+        0 => {
+            ui.label(egui::RichText::new("Owned fleet").font(font_display(15.0)).color(TEXT_PRIMARY));
+            ui.add_space(4.0);
+            let owned = session.active_hero().map(|h| h.owned_ships.clone()).unwrap_or_default();
+            let active_id = session.active_hero().and_then(|h| h.active_ship_id.clone());
+            for os in owned {
+                let is_act = active_id.as_deref() == Some(os.id.as_str());
+                egui::Frame::NONE.fill(if is_act { BG_RAISED } else { BG_CARD }).stroke(egui::Stroke::new(1.0, if is_act { ACCENT_AMBER } else { HAIRLINE })).inner_margin(10.0).corner_radius(4.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(&os.name).font(font_display(13.5)).color(if is_act { ACCENT_AMBER_HI } else { TEXT_PRIMARY }));
+                        ui.label(egui::RichText::new(format!("{} · Hull {} · Shd {} · Spd {}", os.hull_class, os.stats.hull_hp, os.stats.shield_hp, os.stats.speed)).font(font_mono(10.5)).color(TEXT_MUTED));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if is_act {
+                                ui.label(egui::RichText::new("Active").font(font_mono(10.5)).color(SEM_VITAL));
+                            } else if secondary_button(ui, "Set active", egui::vec2(92.0, 26.0)).clicked() {
+                                if let Some(h) = session.active_hero_mut() {
+                                    h.active_ship_id = Some(os.id.clone());
+                                }
+                                wstate.force_rebuild_planet = true;
+                                session.save_local();
+                                audio.play_sfx(SfxKind::UiClick, session.save.settings.master_volume);
+                                session.push_toast(format!("Activated {}", os.name), true);
+                            }
+                        });
+                    });
+                });
+                ui.add_space(4.0);
+            }
+
+            ui.add_space(12.0);
+            ui.label(egui::RichText::new("Starship dealership catalog").font(font_display(15.0)).color(TEXT_PRIMARY));
+            ui.add_space(4.0);
+            for entry in SHIP_CATALOG {
+                let cabin_tag = if entry.has_walkable_cabin { "Walkable cabin" } else { "Cockpit fighter" };
+                egui::Frame::NONE.fill(BG_CARD).stroke(egui::Stroke::new(1.0, HAIRLINE)).inner_margin(10.0).corner_radius(4.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(egui::RichText::new(format!("{} · {}", entry.name, cabin_tag)).font(font_display(13.5)).color(TEXT_PRIMARY));
+                            ui.label(egui::RichText::new(entry.description).font(font_body(11.5)).color(TEXT_SECONDARY));
+                            ui.label(egui::RichText::new(format!("SPD {} · HULL {} · SHD {} · MVR {} · TRP {}", entry.base_speed, entry.base_hull, entry.base_shield, entry.base_maneuver, entry.base_torpedoes)).font(font_mono(10.0)).color(TEXT_MUTED));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_enabled_ui(credits >= entry.cost_credits, |ui| {
+                                if primary_button(ui, &format!("Buy {} CR", entry.cost_credits), egui::vec2(126.0, 30.0)).clicked() {
+                                    let cur_planet = session.current_planet;
+                                    let new_ship = create_ship_from_catalog(entry.class, None, cur_planet);
+                                    if let Some(h) = session.active_hero_mut() {
+                                        h.credits -= entry.cost_credits;
+                                        h.active_ship_id = Some(new_ship.id.clone());
+                                        h.owned_ships.push(new_ship.clone());
+                                    }
+                                    wstate.force_rebuild_planet = true;
+                                    session.save_local();
+                                    audio.play_sfx(SfxKind::CraftDone, session.save.settings.master_volume);
+                                    session.push_toast(format!("Purchased {}", entry.name), true);
+                                }
+                            });
+                        });
+                    });
+                });
+                ui.add_space(4.0);
+            }
+        }
+        1 => {
+            egui::Frame::NONE.fill(BG_CARD).stroke(egui::Stroke::new(1.0, HAIRLINE)).inner_margin(14.0).corner_radius(4.0).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(format!("Hull  {}", ship.stats.hull_hp)).font(font_mono(12.0)).color(TEXT_PRIMARY));
+                    ui.label(egui::RichText::new(format!("Shield  {}", ship.stats.shield_hp)).font(font_mono(12.0)).color(SEM_FORCE));
+                    ui.label(egui::RichText::new(format!("Speed  {}", ship.stats.speed)).font(font_mono(12.0)).color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new(format!("Maneuver  {}", ship.stats.maneuver)).font(font_mono(12.0)).color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new(format!("Firepower  {}", ship.stats.firepower)).font(font_mono(12.0)).color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new(format!("Torpedoes  {}", ship.stats.torpedoes)).font(font_mono(12.0)).color(ACCENT_AMBER_HI));
+                    ui.label(egui::RichText::new(format!("Hyperdrive  x{:.2}", ship.stats.hyperdrive_speed)).font(font_mono(12.0)).color(ACCENT_AMBER_HI));
+                });
             });
-            ui.label(egui::RichText::new(format!("{} CR", m.cost_credits)).font(font_mono(11.5)).color(TEXT_SECONDARY));
-            ui.add_enabled_ui(credits >= m.cost_credits, |ui| {
-                if secondary_button(ui, "Install", egui::vec2(72.0, 24.0)).clicked() {
-                    if let Some(h) = session.active_hero_mut() {
-                        h.credits -= m.cost_credits;
+            ui.add_space(10.0);
+
+            ui.label(egui::RichText::new("Hull & accent paint").font(font_display(14.0)).color(TEXT_PRIMARY));
+            let swatches = [
+                ("Durasteel", "#cbd2da", "#d99b38"),
+                ("Red Five", "#e0e4e8", "#d94f3d"),
+                ("Imperial Slate", "#7c8591", "#4de37e"),
+                ("Bounty Ash", "#4f5660", "#d99b38"),
+                ("Cobalt Wing", "#dce3eb", "#4aa8e8"),
+                ("Obsidian", "#252930", "#e03a3e"),
+            ];
+            ui.horizontal_wrapped(|ui| {
+                for (name, p_hex, a_hex) in swatches {
+                    if secondary_button(ui, name, egui::vec2(104.0, 26.0)).clicked() {
+                        if let Some(s) = session.active_ship_mut() {
+                            s.paint_primary = p_hex.to_string();
+                            s.paint_accent = a_hex.to_string();
+                        }
+                        wstate.force_rebuild_planet = true;
+                        session.save_local();
+                        audio.play_sfx(SfxKind::UiClick, session.save.settings.master_volume);
                     }
-                    if let Some(s) = session.active_ship_mut() {
-                        s.modules.push(ShipModule { id: make_id("mod"), kind: m.kind, x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, scale: 1.0 });
-                        s.stats = compute_ship_stats(&s.modules);
-                    }
-                    session.save_local();
-                    audio.play_sfx(SfxKind::CraftDone, session.save.settings.master_volume);
-                    session.push_toast(format!("Installed {}", m.name), false);
                 }
             });
-        });
-        ui.add_space(2.0);
+
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(format!("Install modules ({} installed)", ship.modules.len())).font(font_display(15.0)).color(TEXT_PRIMARY));
+                if ship.modules.len() > 2 && secondary_button(ui, "Remove last", egui::vec2(108.0, 24.0)).clicked() {
+                    if let Some(s) = session.active_ship_mut() {
+                        s.modules.pop();
+                        s.stats = compute_ship_stats(&s.modules);
+                    }
+                    wstate.force_rebuild_planet = true;
+                    session.save_local();
+                }
+            });
+            ui.add_space(4.0);
+            for m in SHIP_MODULES {
+                ui.horizontal(|ui| {
+                    ui.allocate_ui(egui::vec2(210.0, 24.0), |ui| {
+                        ui.label(egui::RichText::new(m.name).font(font_body(12.5)).color(TEXT_PRIMARY));
+                    });
+                    ui.label(egui::RichText::new(format!("{} CR", m.cost_credits)).font(font_mono(11.0)).color(TEXT_SECONDARY));
+                    ui.add_enabled_ui(credits >= m.cost_credits, |ui| {
+                        if secondary_button(ui, "Install", egui::vec2(72.0, 24.0)).clicked() {
+                            if let Some(h) = session.active_hero_mut() {
+                                h.credits -= m.cost_credits;
+                            }
+                            if let Some(s) = session.active_ship_mut() {
+                                s.modules.push(ShipModule { id: make_id("mod"), kind: m.kind, x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, scale: 1.0 });
+                                s.stats = compute_ship_stats(&s.modules);
+                            }
+                            wstate.force_rebuild_planet = true;
+                            session.save_local();
+                            audio.play_sfx(SfxKind::CraftDone, session.save.settings.master_volume);
+                            session.push_toast(format!("Installed {}", m.name), false);
+                        }
+                    });
+                });
+                ui.add_space(2.0);
+            }
+        }
+        _ => {
+            let entry = ship_catalog_entry(ship.ship_class);
+            egui::Frame::NONE.fill(BG_CARD).stroke(egui::Stroke::new(1.0, HAIRLINE)).inner_margin(16.0).corner_radius(4.0).show(ui, |ui| {
+                ui.label(egui::RichText::new(format!("{} — {}", ship.name, entry.hull_class)).font(font_display(16.0)).color(TEXT_PRIMARY));
+                ui.label(egui::RichText::new(if entry.has_walkable_cabin {
+                    "This vessel includes a full walkable interior cabin with cockpit, lounge couch, Sabacc holo-table, hyperdrive core, workbenches, and bacta pod."
+                } else {
+                    "This compact starfighter launches directly into the cockpit with no walkable rear cabin."
+                }).font(font_body(12.5)).color(TEXT_SECONDARY));
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if entry.has_walkable_cabin && primary_button(ui, "Board starship cabin", egui::vec2(176.0, 36.0)).clicked() {
+                        if let Some(pos) = session.active_hero().map(|h| Vec3::new(h.position.x, h.position.y, h.position.z)) {
+                            session.saved_planet_pos = pos;
+                        }
+                        session.in_ship_interior = true;
+                        session.on_speeder = false;
+                        let o = crate::world::ship_interior::SHIP_CABIN_ORIGIN;
+                        if let Some(h) = session.active_hero_mut() {
+                            h.position = Vec3Data::new(o.x, o.y + 0.15, o.z + 5.6);
+                        }
+                        wstate.yaw = 0.0;
+                        session.datapad_open = false;
+                        wstate.cursor_locked = true;
+                        session.push_toast("Boarded starship cabin", false);
+                    }
+                    if secondary_button(ui, "Quick launch", egui::vec2(130.0, 36.0)).clicked() {
+                        session.in_ship_interior = false;
+                        session.in_ship = true;
+                        session.on_speeder = false;
+                        session.ship_shield = ship.stats.shield_hp as f32;
+                        session.ship_torpedoes = ship.stats.torpedoes;
+                        wstate.ship_pos.y = crate::world::terrain::terrain_height(session.current_planet, wstate.ship_pos.x, wstate.ship_pos.z) + 12.0;
+                        session.datapad_open = false;
+                        wstate.cursor_locked = true;
+                        session.push_toast("Launched into airspace", true);
+                    }
+                    if secondary_button(ui, "Set as home spawn", egui::vec2(150.0, 36.0)).clicked() {
+                        let cur_planet = session.current_planet;
+                        if let Some(h) = session.active_hero_mut() {
+                            h.home_spawn = HomeSpawn {
+                                kind: HomeSpawnType::Ship,
+                                planet_id: cur_planet,
+                                ship_id: Some(ship.id.clone()),
+                                build_id: None,
+                                x: ship.parked_position.x,
+                                y: ship.parked_position.y,
+                                z: ship.parked_position.z,
+                            };
+                        }
+                        session.save_local();
+                        session.push_toast("Active ship set as Home Spawn", true);
+                    }
+                });
+            });
+        }
     }
 }
 

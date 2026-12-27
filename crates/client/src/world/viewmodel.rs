@@ -74,6 +74,8 @@ pub fn spawn_camera_and_viewmodel(
         ))
         .id();
 
+    crate::world::flight_sim::spawn_flight_cockpit_frame(&mut commands, cam, &mut meshes, &mut std_mats);
+
     let hilt_mat = std_mats.add(StandardMaterial {
         base_color: Color::srgb(0.68, 0.71, 0.75),
         metallic: 0.88,
@@ -139,15 +141,15 @@ pub fn spawn_camera_and_viewmodel(
 
         // Crisp white-hot plasma core & tight additive halo sheath (entire blade + tip visible!)
         sb.spawn((
-            Mesh3d(meshes.add(Capsule3d::new(0.0085, 0.62))),
+            Mesh3d(meshes.add(Capsule3d::new(0.008, 0.46))),
             MeshMaterial3d(core_mat.clone()),
-            Transform::from_xyz(0.0, 0.48, 0.0),
+            Transform::from_xyz(0.0, 0.40, 0.0),
             VmSaberBlade,
         ));
         sb.spawn((
-            Mesh3d(meshes.add(Capsule3d::new(0.0185, 0.64))),
+            Mesh3d(meshes.add(Capsule3d::new(0.019, 0.48))),
             MeshMaterial3d(sheath_mat.clone()),
-            Transform::from_xyz(0.0, 0.48, 0.0),
+            Transform::from_xyz(0.0, 0.40, 0.0),
             VmSaberBlade,
         ));
 
@@ -239,8 +241,8 @@ pub fn update_viewmodel(
             for h in &blade_mats_q {
                 if let Some(m) = std_mats.get_mut(&h.0) {
                     if m.alpha_mode == AlphaMode::Add {
-                        m.base_color = col.with_alpha(0.36);
-                        m.emissive = LinearRgba::from(col) * 4.2;
+                        m.base_color = col.with_alpha(0.56);
+                        m.emissive = LinearRgba::from(col) * 5.4;
                     }
                 }
             }

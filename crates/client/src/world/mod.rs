@@ -1,15 +1,20 @@
+pub mod animation;
 pub mod build_system;
 pub mod characters;
 pub mod combat;
 pub mod droids;
+pub mod flight_sim;
+pub mod interiors;
+pub mod living_world;
 pub mod settlements;
+pub mod ship_interior;
 pub mod ships;
 pub mod terrain;
 pub mod vfx;
 pub mod viewmodel;
 
 use bevy::prelude::*;
-use starwars_shared::PlanetId;
+use starwars_shared::{PlanetId, ShipClassId};
 
 use crate::state::{AppMode, GameSession};
 
@@ -35,6 +40,46 @@ pub struct StationEntity {
     pub station_type: starwars_shared::StationType,
     pub tier: u8,
     pub label: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropKind {
+    SabaccTable,
+    BountyBoard,
+    SafehouseBed,
+    PilotConsole,
+    ExitShipRamp,
+    WildLootCache,
+}
+
+#[derive(Component)]
+pub struct InteractablePropEntity {
+    pub kind: PropKind,
+    pub label: String,
+}
+
+#[derive(Component)]
+pub struct AmbientCitizenEntity {
+    pub home: Vec3,
+    pub target: Vec3,
+    pub speed: f32,
+    pub wait_timer: f32,
+    pub fleeing: bool,
+}
+
+#[derive(Component)]
+pub struct AmbientShipEntity {
+    pub label: String,
+    pub ship_class: ShipClassId,
+    pub orbit_center: Vec3,
+    pub orbit_radius: f32,
+    pub angle: f32,
+    pub angular_speed: f32,
+    pub altitude: f32,
+    pub is_hostile: bool,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub vel: Vec3,
 }
 
 #[derive(Component)]
@@ -94,6 +139,7 @@ pub struct WorldState {
     pub player_vel: Vec3,
     pub yaw: f32,
     pub pitch: f32,
+    pub hero_visual_yaw: f32,
     pub grounded: bool,
     pub jumps_used: u8,
     pub coyote_timer: f32,
@@ -106,7 +152,10 @@ pub struct WorldState {
     pub ship_vel: Vec3,
     pub ship_yaw: f32,
     pub ship_pitch: f32,
+    pub ship_roll: f32,
     pub cursor_locked: bool,
+    pub hitstop_timer: f32,
+    pub force_rebuild_planet: bool,
 }
 
 pub struct GameWorldPlugin;
@@ -116,6 +165,7 @@ impl Plugin for GameWorldPlugin {
         app.init_resource::<WorldState>()
             .init_resource::<vfx::VfxPool>()
             .init_resource::<combat::CombatState>()
+            .init_resource::<interiors::WallColliders>()
             .add_systems(Startup, (viewmodel::spawn_camera_and_viewmodel, terrain::spawn_initial_preview_world))
             .add_systems(
                 Update,
@@ -124,8 +174,13 @@ impl Plugin for GameWorldPlugin {
                     characters::sync_player_body,
                     characters::sync_remote_peers,
                     characters::animate_characters,
+                    animation::bind_character_skeletons,
+                    animation::drive_skeletal_animations,
+                    animation::start_embedded_glb_animations,
                     viewmodel::update_viewmodel,
                     ships::update_ship_and_speeder,
+                    ship_interior::sync_ship_interior_scene,
+                    living_world::update_living_world,
                     droids::update_companion_droid,
                     build_system::update_build_system,
                     vfx::update_vfx_and_weather,
@@ -135,6 +190,8 @@ impl Plugin for GameWorldPlugin {
                 Update,
                 (
                     combat::player_movement_and_camera,
+                    flight_sim::update_flight_simulator,
+                    flight_sim::update_torpedoes,
                     combat::combat_and_interactions,
                     combat::update_enemies,
                     combat::update_projectiles,
@@ -152,32 +209,33 @@ fn rebuild_planet_if_needed(
     mut meshes: ResMut<Assets<Mesh>>,
     mut sty_mats: ResMut<Assets<crate::render::stylized_material::StylizedMaterial>>,
     mut std_mats: ResMut<Assets<StandardMaterial>>,
+    pbr_lib: Res<crate::render::pbr_library::PbrLibrary>,
+    mut colliders: ResMut<interiors::WallColliders>,
     asset_server: Res<AssetServer>,
     mut session: ResMut<GameSession>,
     mut wstate: ResMut<WorldState>,
     existing: Query<Entity, With<WorldEntity>>,
 ) {
-    if wstate.loaded_planet == Some(session.current_planet) {
+    if !wstate.force_rebuild_planet && wstate.loaded_planet == Some(session.current_planet) {
         return;
     }
+    wstate.force_rebuild_planet = false;
     for e in &existing {
         commands.entity(e).despawn();
     }
     let pid = session.current_planet;
     wstate.loaded_planet = Some(pid);
 
-    terrain::spawn_planet_terrain(&mut commands, &mut meshes, &mut sty_mats, &mut std_mats, pid);
+    terrain::spawn_planet_terrain(&mut commands, &mut meshes, &mut sty_mats, &mut std_mats, &pbr_lib, pid);
     settlements::spawn_planet_settlements(&mut commands, &asset_server, &mut meshes, &mut sty_mats, &mut std_mats, pid);
+    interiors::spawn_hub_interiors(&mut commands, &asset_server, &mut meshes, &mut sty_mats, &mut std_mats, &pbr_lib, &mut colliders, pid);
+    living_world::spawn_living_world(&mut commands, &asset_server, &mut meshes, &mut sty_mats, &mut std_mats, &pbr_lib, pid, &session);
     characters::spawn_planet_enemies(&mut commands, &asset_server, &mut meshes, &mut std_mats, pid);
-    ships::spawn_player_ship(&mut commands, &asset_server, &mut meshes, &mut sty_mats, &mut std_mats, &session, &mut wstate);
+    ships::spawn_player_ship(&mut commands, &asset_server, &mut meshes, &mut sty_mats, &mut std_mats, &pbr_lib, &session, &mut wstate);
     build_system::respawn_planet_builds(&mut commands, &asset_server, &mut meshes, &mut sty_mats, &session);
     vfx::spawn_weather_particles(&mut commands, &mut meshes, &mut std_mats, pid);
 
-    // Ensure player body root exists
     if let Some(hero) = session.active_hero() {
-        let p = Vec3::new(hero.position.x, hero.position.y, hero.position.z);
-        let gy = terrain::terrain_height(pid, p.x, p.z);
-        let _ = (p, gy);
         if !hero.visited_planets.contains(&pid) {
             if let Some(hm) = session.active_hero_mut() {
                 hm.visited_planets.push(pid);
@@ -194,8 +252,8 @@ fn launch_turntable_camera(
 ) {
     let Ok(mut tf) = cam_q.single_mut() else { return };
     let t = time.elapsed_secs() * 0.14;
-    let r = 36.0;
-    let target = Vec3::new(6.0, 3.2, 4.0);
+    let r = 38.0;
+    let target = Vec3::new(0.0, 3.2, -2.0);
     tf.translation = Vec3::new(target.x + t.cos() * r, 11.5 + (t * 0.7).sin() * 1.4, target.z + t.sin() * r);
     tf.look_at(target, Vec3::Y);
 }

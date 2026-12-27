@@ -65,34 +65,34 @@ pub fn spawn_planet_settlements(
 
         let layout: &[(&str, f32, f32, f32, f32)] = if pdef.biome == BiomeKind::Volcanic {
             &[
-                ("models/architecture/hangar_largeA.glb#Scene0", -30.0, -28.0, 0.75, 7.2),
-                ("models/architecture/hangar_smallA.glb#Scene0", 28.0, -30.0, -0.55, 6.8),
-                ("models/architecture/machine_generatorLarge.glb#Scene0", -16.0, -34.0, 0.25, 8.2),
-                ("models/architecture/machine_wireless.glb#Scene0", 12.0, -32.0, -0.2, 6.5),
-                ("models/architecture/turret_double.glb#Scene0", -32.0, 2.0, 1.35, 4.2),
-                ("models/architecture/satelliteDish_large.glb#Scene0", -24.0, -22.0, 0.6, 5.2),
-                ("models/architecture/barrels.glb#Scene0", 11.0, -9.0, 0.3, 2.6),
-                ("models/architecture/barrels.glb#Scene0", -11.0, -9.0, 1.1, 2.5),
+                ("models/architecture/hangar_largeA.glb#Scene0", -48.0, -42.0, 0.75, 7.0),
+                ("models/architecture/hangar_smallA.glb#Scene0", 48.0, -42.0, -0.55, 6.4),
+                ("models/architecture/machine_generatorLarge.glb#Scene0", -22.0, -48.0, 0.25, 7.4),
+                ("models/architecture/machine_wireless.glb#Scene0", 16.0, -48.0, -0.2, 6.0),
+                ("models/architecture/turret_double.glb#Scene0", -48.0, 8.0, 1.35, 4.0),
+                ("models/architecture/satelliteDish_large.glb#Scene0", -38.0, -34.0, 0.6, 5.0),
+                ("models/architecture/barrels.glb#Scene0", 11.0, -9.0, 0.3, 2.4),
+                ("models/architecture/barrels.glb#Scene0", -11.0, -9.0, 1.1, 2.3),
             ]
         } else {
             &[
-                ("models/architecture/hangar_largeA.glb#Scene0", -32.0, -28.0, 0.58, 7.2),
-                ("models/architecture/hangar_roundA.glb#Scene0", 28.0, -32.0, -0.45, 6.4),
-                ("models/architecture/hangar_roundGlass.glb#Scene0", -38.0, 6.0, 1.25, 5.8),
-                ("models/architecture/hangar_smallA.glb#Scene0", -2.0, -36.0, 0.0, 6.4),
-                ("models/architecture/gate_complex.glb#Scene0", -12.0, 42.0, 0.15, 6.2),
-                ("models/architecture/turret_double.glb#Scene0", -34.0, 28.0, 0.85, 3.6),
-                ("models/architecture/satelliteDish_large.glb#Scene0", -18.0, -32.0, 0.4, 5.0),
-                ("models/architecture/machine_wireless.glb#Scene0", 14.0, -34.0, 0.0, 5.2),
-                ("models/architecture/barrels.glb#Scene0", 10.0, -8.0, 0.3, 2.5),
-                ("models/architecture/barrels.glb#Scene0", -11.0, -8.0, 1.1, 2.4),
+                ("models/architecture/hangar_largeA.glb#Scene0", -50.0, -42.0, 0.58, 7.0),
+                ("models/architecture/hangar_roundA.glb#Scene0", 50.0, -42.0, -0.45, 6.2),
+                ("models/architecture/hangar_roundGlass.glb#Scene0", -56.0, 8.0, 1.25, 5.6),
+                ("models/architecture/hangar_smallA.glb#Scene0", -4.0, -52.0, 0.0, 6.2),
+                ("models/architecture/gate_complex.glb#Scene0", -10.0, 50.0, 0.15, 6.0),
+                ("models/architecture/turret_double.glb#Scene0", -44.0, 36.0, 0.85, 3.6),
+                ("models/architecture/satelliteDish_large.glb#Scene0", -28.0, -44.0, 0.4, 5.0),
+                ("models/architecture/machine_wireless.glb#Scene0", 20.0, -48.0, 0.0, 5.2),
+                ("models/architecture/barrels.glb#Scene0", 10.0, -8.0, 0.3, 2.4),
+                ("models/architecture/barrels.glb#Scene0", -11.0, -8.0, 1.1, 2.3),
             ]
         };
 
         for (glb, dx, dz, rot, sc) in layout {
             let bx = s.x + dx;
             let bz = s.z + dz;
-            let by = terrain_height(planet_id, bx, bz);
+            let by = terrain_height(planet_id, bx, bz) - 0.25;
             commands.spawn((
                 SceneRoot(asset_server.load(*glb)),
                 Transform::from_xyz(bx, by, bz)
@@ -111,9 +111,9 @@ pub fn spawn_planet_settlements(
                 unlit: true,
                 ..default()
             });
-            for side in [-14.0f32, 14.0] {
+            for side in [-36.0f32, 36.0] {
                 commands.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(2.6, 0.16, 46.0))),
+                    Mesh3d(meshes.add(Cuboid::new(2.6, 0.16, 78.0))),
                     MeshMaterial3d(magma_mat.clone()),
                     Transform::from_xyz(s.x + side, base_y + 0.06, s.z - 6.0),
                     WorldEntity,
@@ -121,7 +121,7 @@ pub fn spawn_planet_settlements(
             }
             // Glowing magma river ring framing the settlement cliff edge
             commands.spawn((
-                Mesh3d(meshes.add(Torus::new(31.5, 36.5))),
+                Mesh3d(meshes.add(Torus::new(43.0, 48.0))),
                 MeshMaterial3d(magma_mat),
                 Transform::from_xyz(s.x, base_y - 0.08, s.z).with_scale(Vec3::new(1.0, 0.08, 1.0)),
                 WorldEntity,
@@ -197,6 +197,15 @@ pub fn spawn_planet_settlements(
                         settlement_name: s.name.to_string(),
                         price_multiplier: s.price_multiplier,
                         base_yaw: yaw,
+                    },
+                    crate::world::animation::RiggedCharacter {
+                        state: if i % 2 == 0 {
+                            crate::world::animation::CharacterAnimState::TalkGesture
+                        } else {
+                            crate::world::animation::CharacterAnimState::Idle
+                        },
+                        phase: i as f32 * 1.1,
+                        ..default()
                     },
                     WorldEntity,
                 ))

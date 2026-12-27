@@ -167,13 +167,58 @@ pub fn craft_armor(
     archetype: HeroArchetype,
     forge_tier: u8,
 ) -> (CustomArmorSet, InventoryMap) {
+    craft_armor_with_features(
+        name,
+        material,
+        primary_color,
+        accent_color,
+        "",
+        has_pauldrons,
+        has_cape,
+        cape_color,
+        &[],
+        tech_level,
+        archetype,
+        forge_tier,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn craft_armor_with_features(
+    name: &str,
+    material: ArmorMaterialId,
+    primary_color: &str,
+    accent_color: &str,
+    secondary_color: &str,
+    has_pauldrons: bool,
+    has_cape: bool,
+    cape_color: &str,
+    features: &[ArmorFeature],
+    tech_level: u32,
+    archetype: HeroArchetype,
+    forge_tier: u8,
+) -> (CustomArmorSet, InventoryMap) {
     let mat = ARMOR_MATERIALS.iter().find(|m| m.id == material).unwrap_or(&ARMOR_MATERIALS[0]);
     let tier_bonus = if forge_tier >= 3 { 0.10 } else { 0.0 };
     let tech_bonus = tech_level.saturating_sub(1) as f32 * 0.015;
     let pauldron_bonus = if has_pauldrons { 0.04 } else { 0.0 };
-    let armor_bonus = (mat.armor_bonus + tier_bonus + tech_bonus + pauldron_bonus).min(0.55);
-    let shield_bonus = (mat.shield_bonus as f32 * if forge_tier >= 3 { 1.2 } else { 1.0 }).round() as u32;
-    let speed_bonus = mat.speed_bonus + if has_cape { 0.02 } else { 0.0 };
+
+    let mut feat_armor = 0.0f32;
+    let mut feat_shield = 0u32;
+    let mut feat_speed = 0.0f32;
+    let mut base_vec: Vec<(ResourceKey, u32)> = mat.cost.to_vec();
+    let chosen: Vec<ArmorFeature> = features.iter().copied().take(2).collect();
+    for f in &chosen {
+        let fm = armor_feature_meta(*f);
+        feat_armor += fm.armor_bonus;
+        feat_shield += fm.shield_bonus;
+        feat_speed += fm.speed_bonus;
+        base_vec.extend_from_slice(fm.cost);
+    }
+
+    let armor_bonus = (mat.armor_bonus + tier_bonus + tech_bonus + pauldron_bonus + feat_armor).min(0.62);
+    let shield_bonus = (mat.shield_bonus as f32 * if forge_tier >= 3 { 1.2 } else { 1.0 }).round() as u32 + feat_shield;
+    let speed_bonus = mat.speed_bonus + if has_cape { 0.02 } else { 0.0 } + feat_speed;
 
     let armor = CustomArmorSet {
         id: make_id("armor"),
@@ -185,15 +230,17 @@ pub fn craft_armor(
         material: mat.id,
         primary_color: primary_color.to_string(),
         accent_color: accent_color.to_string(),
+        secondary_color: if secondary_color.is_empty() { accent_color.to_string() } else { secondary_color.to_string() },
         has_pauldrons,
         has_cape,
         cape_color: cape_color.to_string(),
         armor_bonus,
         shield_bonus,
         speed_bonus,
+        features: chosen,
         crafted_at: now_iso(),
     };
-    let cost = compute_crafting_cost(mat.cost, tech_level, archetype, 1.0);
+    let cost = compute_crafting_cost(&base_vec, tech_level, archetype, 1.0);
     (armor, cost)
 }
 
@@ -260,6 +307,9 @@ pub fn craft_helmet(
 pub fn compute_ship_stats(modules: &[ShipModule]) -> ShipStats {
     let mut speed = 42i32;
     let mut hull = 280i32;
+    let mut shield = 80i32;
+    let mut maneuver = 62i32;
+    let mut torpedoes = 2i32;
     let mut cargo = 40i32;
     let mut firepower = 20i32;
     let mut hyperdrive = 1.0f32;
@@ -267,6 +317,9 @@ pub fn compute_ship_stats(modules: &[ShipModule]) -> ShipStats {
         if let Some(def) = SHIP_MODULES.iter().find(|d| d.kind == m.kind) {
             speed += def.speed_mod;
             hull += def.hull_mod;
+            shield += def.shield_mod;
+            maneuver += def.maneuver_mod;
+            torpedoes += def.torpedo_mod;
             cargo += def.cargo_mod;
             firepower += def.firepower_mod;
             hyperdrive += def.hyperdrive_mod;
@@ -275,51 +328,176 @@ pub fn compute_ship_stats(modules: &[ShipModule]) -> ShipStats {
     ShipStats {
         speed: speed.max(24) as u32,
         hull_hp: hull.max(160) as u32,
+        shield_hp: shield.max(20) as u32,
+        maneuver: maneuver.max(30) as u32,
+        torpedoes: torpedoes.max(0) as u32,
         cargo: cargo.max(20) as u32,
         firepower: firepower.max(12) as u32,
         hyperdrive_speed: hyperdrive.max(0.8),
     }
 }
 
-pub fn create_starter_ship(archetype: HeroArchetype, planet_id: PlanetId) -> CustomShip {
-    let preset = default_ship_preset(archetype);
-    let wing = match archetype {
-        HeroArchetype::JediSurvivor => ShipModuleType::WingSwept,
-        HeroArchetype::MandalorianHunter => ShipModuleType::WingDelta,
-        _ => ShipModuleType::WingX,
-    };
-    let engine = if archetype == HeroArchetype::CorellianSmuggler {
-        ShipModuleType::EngineQuad
-    } else {
-        ShipModuleType::EngineIon
-    };
+pub fn create_ship_from_catalog(class: ShipClassId, custom_name: Option<&str>, planet_id: PlanetId) -> CustomShip {
+    let entry = ship_catalog_entry(class);
     let mut modules = vec![
         ShipModule { id: make_id("mod"), kind: ShipModuleType::Fuselage, x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: ShipModuleType::Cockpit, x: 0.0, y: 0.55, z: -2.6, rot_y: 0.0, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: wing, x: -2.6, y: 0.0, z: 0.4, rot_y: 0.0, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: wing, x: 2.6, y: 0.0, z: 0.4, rot_y: std::f32::consts::PI, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: engine, x: -1.35, y: 0.0, z: 2.8, rot_y: 0.0, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: engine, x: 1.35, y: 0.0, z: 2.8, rot_y: 0.0, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: ShipModuleType::CannonTwin, x: 0.0, y: -0.5, z: -2.9, rot_y: 0.0, scale: 1.0 },
-        ShipModule { id: make_id("mod"), kind: ShipModuleType::Hyperdrive, x: 0.0, y: 0.1, z: 2.5, rot_y: 0.0, scale: 1.0 },
+        ShipModule { id: make_id("mod"), kind: ShipModuleType::Cockpit, x: 0.0, y: 0.5, z: -2.4, rot_y: 0.0, scale: 1.0 },
+        ShipModule { id: make_id("mod"), kind: ShipModuleType::CannonTwin, x: 0.0, y: -0.4, z: -2.8, rot_y: 0.0, scale: 1.0 },
     ];
-    if matches!(archetype, HeroArchetype::CloneArchitect | HeroArchetype::CorellianSmuggler) {
-        modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::CargoPod, x: 0.0, y: -0.25, z: 0.9, rot_y: 0.0, scale: 1.0 });
+    match class {
+        ShipClassId::TieFighter | ShipClassId::TieInterceptor => {
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::WingTieHex, x: -2.8, y: 0.0, z: 0.0, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::WingTieHex, x: 2.8, y: 0.0, z: 0.0, rot_y: std::f32::consts::PI, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::EngineIon, x: 0.0, y: 0.0, z: 2.0, rot_y: 0.0, scale: 1.0 });
+        }
+        ShipClassId::XWing => {
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::WingXfoil, x: -2.4, y: 0.0, z: 0.8, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::WingXfoil, x: 2.4, y: 0.0, z: 0.8, rot_y: std::f32::consts::PI, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::TorpedoLauncher, x: 0.0, y: -0.35, z: -1.6, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::ShieldGenerator, x: 0.0, y: 0.35, z: 1.4, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::EngineQuad, x: 0.0, y: 0.0, z: 3.0, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::Hyperdrive, x: 0.0, y: 0.1, z: 2.5, rot_y: 0.0, scale: 1.0 });
+        }
+        ShipClassId::Yt1300 => {
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::CargoPod, x: 0.0, y: -0.25, z: 0.9, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::ShieldGenerator, x: 0.0, y: 0.5, z: 0.5, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::SensorArray, x: -2.2, y: 0.8, z: -0.6, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::EngineQuad, x: 0.0, y: 0.0, z: 3.2, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::Hyperdrive, x: 0.0, y: 0.1, z: 2.5, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::TorpedoLauncher, x: 0.0, y: -0.35, z: -2.0, rot_y: 0.0, scale: 1.0 });
+        }
+        _ => {
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::WingDelta, x: -2.6, y: 0.0, z: 0.4, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::WingDelta, x: 2.6, y: 0.0, z: 0.4, rot_y: std::f32::consts::PI, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::EngineIon, x: -1.35, y: 0.0, z: 2.8, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::EngineIon, x: 1.35, y: 0.0, z: 2.8, rot_y: 0.0, scale: 1.0 });
+            modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::Hyperdrive, x: 0.0, y: 0.1, z: 2.5, rot_y: 0.0, scale: 1.0 });
+            if entry.has_walkable_cabin {
+                modules.push(ShipModule { id: make_id("mod"), kind: ShipModuleType::CargoPod, x: 0.0, y: -0.25, z: 0.9, rot_y: 0.0, scale: 1.0 });
+            }
+        }
     }
-    let stats = compute_ship_stats(&modules);
+    let mut stats = compute_ship_stats(&modules);
+    stats.speed = stats.speed.max(entry.base_speed.max(24) as u32);
+    stats.hull_hp = stats.hull_hp.max(entry.base_hull.max(160) as u32);
+    stats.shield_hp = stats.shield_hp.max(entry.base_shield.max(20) as u32);
+    stats.maneuver = stats.maneuver.max(entry.base_maneuver.max(30) as u32);
+    stats.torpedoes = stats.torpedoes.max(entry.base_torpedoes.max(0) as u32);
+
     CustomShip {
         id: make_id("ship"),
-        name: preset.name.to_string(),
-        hull_class: preset.hull_class.to_string(),
+        name: custom_name
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.trim().chars().take(30).collect())
+            .unwrap_or_else(|| entry.name.to_string()),
+        hull_class: entry.hull_class.to_string(),
+        ship_class: class,
         parked_planet: planet_id,
         parked_position: Vec3Data::new(26.0, 0.0, 14.0),
         parked_rotation_y: -0.65,
         modules,
         interior_builds: Vec::new(),
-        paint_primary: preset.primary.to_string(),
-        paint_accent: preset.accent.to_string(),
+        paint_primary: entry.primary.to_string(),
+        paint_accent: entry.accent.to_string(),
         stats,
         updated_at: now_iso(),
+    }
+}
+
+pub fn create_starter_ship(archetype: HeroArchetype, planet_id: PlanetId) -> CustomShip {
+    let class = match archetype {
+        HeroArchetype::JediSurvivor => ShipClassId::Delta7,
+        HeroArchetype::RebelSlicer => ShipClassId::UWing,
+        HeroArchetype::MandalorianHunter => ShipClassId::Firespray,
+        HeroArchetype::CorellianSmuggler => ShipClassId::Yt1300,
+        HeroArchetype::CloneArchitect => ShipClassId::CustomFrame,
+    };
+    let preset = default_ship_preset(archetype);
+    let mut ship = create_ship_from_catalog(class, Some(preset.name), planet_id);
+    ship.paint_primary = preset.primary.to_string();
+    ship.paint_accent = preset.accent.to_string();
+    ship
+}
+
+pub fn generate_bounty_contracts(planet_id: PlanetId, seed: u64) -> Vec<BountyContract> {
+    let mut s = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let mut next_f = || {
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((s >> 33) as f32) / (1u64 << 31) as f32
+    };
+    let names = [
+        ("Vexar Korr", "Black Sun lieutenant", false, 480u32, 1u32),
+        ("Capt. Naro Teln", "Imperial sector ace", true, 760u32, 2u32),
+        ("Zara Syndicate", "Crimson Dawn slicer", false, 590u32, 1u32),
+        ("Baron Drex", "Smuggler cartel captain", true, 920u32, 3u32),
+    ];
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, (nm, title, air, creds, bsk))| {
+            let ang = next_f() * std::f32::consts::TAU;
+            let dist = 95.0 + next_f() * 115.0;
+            let x = (ang.cos() * dist).clamp(-220.0, 220.0);
+            let z = (ang.sin() * dist).clamp(-220.0, 220.0);
+            BountyContract {
+                id: format!("bounty_{}_{}_{}", planet_id.as_str(), i, (seed % 997)),
+                target_name: (*nm).to_string(),
+                target_title: (*title).to_string(),
+                planet_id,
+                sector_hint: if *air {
+                    format!("Airspace patrol · {:.0}m out", dist)
+                } else {
+                    format!("Outer ridge · {:.0}m out", dist)
+                },
+                target_x: x,
+                target_z: z,
+                is_airborne_ship: *air,
+                escort_count: if *air { 1 } else { 2 },
+                reward_credits: *creds,
+                reward_beskar: *bsk,
+                reward_xp: 160 + (*creds / 4),
+                accepted: false,
+                completed: false,
+            }
+        })
+        .collect()
+}
+
+pub fn generate_rumor_intel(planet_id: PlanetId, seed: u64) -> RumorIntel {
+    let pick = (seed % 3) as usize;
+    let ang = ((seed.wrapping_mul(1664525) % 360) as f32).to_radians();
+    let dist = 110.0 + ((seed % 85) as f32);
+    let x = (ang.cos() * dist).clamp(-220.0, 220.0);
+    let z = (ang.sin() * dist).clamp(-220.0, 220.0);
+    let pdef = planet_def(planet_id);
+    match pick {
+        0 => RumorIntel {
+            id: make_id("rumor"),
+            headline: "Abandoned smuggler starship spotted".into(),
+            description: format!("Pilots near {} saw a quiet freighter set down {:.0}m out behind the ridge. Could be salvage or an unguarded ship.", pdef.name, dist),
+            planet_id,
+            x,
+            z,
+            kind: RumorKind::WildShip,
+        },
+        1 => RumorIntel {
+            id: make_id("rumor"),
+            headline: "Unmarked Beskar crate drop".into(),
+            description: format!("A syndicate courier ditched a lockbox {:.0}m from {} outpost. Bring a blaster in case scouts returned.", dist, pdef.name),
+            planet_id,
+            x,
+            z,
+            kind: RumorKind::BeskarCache,
+        },
+        _ => RumorIntel {
+            id: make_id("rumor"),
+            headline: "High-value transponder ping".into(),
+            description: format!("Guild sensors briefly locked a pirate commander {:.0}m beyond {} perimeter.", dist, pdef.name),
+            planet_id,
+            x,
+            z,
+            kind: RumorKind::HighValueTarget,
+        },
     }
 }
 
@@ -501,6 +679,8 @@ pub fn create_new_hero(
         completed_mission_ids: Vec::new(),
         unlocked_lore_ids: vec!["lore_tatooine".to_string()],
         visited_planets: vec![planet],
+        active_bounties: Vec::new(),
+        bounty_rep: 0,
         stats: HeroStats::default(),
     }
 }
@@ -657,6 +837,8 @@ pub fn merge_hero_profiles(existing: &HeroProfile, incoming: &HeroProfile) -> He
         completed_mission_ids: completed.into_iter().collect(),
         unlocked_lore_ids: lore.into_iter().collect(),
         visited_planets: visited.into_iter().collect(),
+        active_bounties: primary.active_bounties.clone(),
+        bounty_rep: existing.bounty_rep.max(incoming.bounty_rep),
         stats: HeroStats {
             kills: existing.stats.kills.max(incoming.stats.kills),
             revives: existing.stats.revives.max(incoming.stats.revives),
@@ -685,6 +867,8 @@ mod tests {
         assert_eq!(BUILD_PIECES.len(), 24);
         assert_eq!(OPTIONAL_MISSIONS.len(), 8);
         assert_eq!(LORE_ENTRIES.len(), 8);
+        assert_eq!(SHIP_CATALOG.len(), 8);
+        assert_eq!(ARMOR_FEATURE_CATALOG.len(), 8);
         for p in PlanetId::ALL {
             let def = planet_def(p);
             assert!(!def.settlements.is_empty());
@@ -733,5 +917,40 @@ mod tests {
         ship.modules.push(ShipModule { id: "extra".into(), kind: ShipModuleType::Fuselage, x: 0.0, y: 0.0, z: 2.0, rot_y: 0.0, scale: 1.0 });
         let upgraded = compute_ship_stats(&ship.modules);
         assert!(upgraded.hull_hp > base_hp);
+    }
+
+    #[test]
+    fn tie_fighter_xwing_armor_features_and_bounties() {
+        let tie = create_ship_from_catalog(ShipClassId::TieFighter, Some("Vader Wing"), PlanetId::Tatooine);
+        let xwing = create_ship_from_catalog(ShipClassId::XWing, None, PlanetId::Tatooine);
+        assert_eq!(tie.ship_class, ShipClassId::TieFighter);
+        assert_eq!(xwing.ship_class, ShipClassId::XWing);
+        assert!(tie.stats.maneuver >= xwing.stats.maneuver);
+        assert!(xwing.stats.shield_hp > tie.stats.shield_hp);
+        assert!(xwing.stats.torpedoes >= 4);
+
+        let (armor, cost) = craft_armor_with_features(
+            "Beskar Hunter",
+            ArmorMaterialId::Beskar,
+            "#707a85",
+            "#d99b38",
+            "#222832",
+            true,
+            true,
+            "#3c2f2a",
+            &[ArmorFeature::EnergyShield, ArmorFeature::WhistlingBirds],
+            2,
+            HeroArchetype::MandalorianHunter,
+            3,
+        );
+        assert_eq!(armor.features.len(), 2);
+        assert!(armor.shield_bonus >= 150);
+        assert!(inv_get(&cost, ResourceKey::Beskar) >= 2);
+
+        let bounties = generate_bounty_contracts(PlanetId::Tatooine, 42);
+        assert_eq!(bounties.len(), 4);
+        assert!(bounties.iter().any(|b| b.is_airborne_ship));
+        let rumor = generate_rumor_intel(PlanetId::Tatooine, 9);
+        assert_eq!(rumor.planet_id, PlanetId::Tatooine);
     }
 }

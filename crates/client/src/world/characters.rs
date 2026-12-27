@@ -22,14 +22,18 @@ pub struct SaberBladeMesh;
 
 pub fn glb_for_species_and_role(species: HeroSpecies, role: Option<SettlementNpcRole>, arch: Option<HeroArchetype>) -> &'static str {
     if species == HeroSpecies::Droid {
-        return "models/droids/George.glb#Scene0";
+        return match role {
+            Some(SettlementNpcRole::ShipDealer) => "models/droids/Stan.glb#Scene0",
+            Some(SettlementNpcRole::DroidEngineer) => "models/droids/Leela.glb#Scene0",
+            _ => "models/droids/George.glb#Scene0",
+        };
     }
     if let Some(a) = arch {
         return match a {
-            HeroArchetype::JediSurvivor => "models/characters/Knight.glb#Scene0",
+            HeroArchetype::JediSurvivor => "models/characters/Adventurer_M.glb#Scene0",
             HeroArchetype::RebelSlicer => "models/characters/SciFi_F.glb#Scene0",
             HeroArchetype::MandalorianHunter => "models/characters/Swat.glb#Scene0",
-            HeroArchetype::CorellianSmuggler => "models/characters/Adventurer_M.glb#Scene0",
+            HeroArchetype::CorellianSmuggler => "models/characters/Punk.glb#Scene0",
             HeroArchetype::CloneArchitect => "models/characters/Spacesuit.glb#Scene0",
         };
     }
@@ -40,6 +44,8 @@ pub fn glb_for_species_and_role(species: HeroSpecies, role: Option<SettlementNpc
         Some(SettlementNpcRole::DroidEngineer) => "models/characters/Worker.glb#Scene0",
         Some(SettlementNpcRole::Slicer) => "models/characters/Punk.glb#Scene0",
         Some(SettlementNpcRole::Broker) => "models/characters/King.glb#Scene0",
+        Some(SettlementNpcRole::BountyHunter) => "models/characters/Spacesuit.glb#Scene0",
+        Some(SettlementNpcRole::ShipDealer) => "models/characters/Farmer_M.glb#Scene0",
         _ => "models/characters/Adventurer_F.glb#Scene0",
     }
 }
@@ -47,10 +53,11 @@ pub fn glb_for_species_and_role(species: HeroSpecies, role: Option<SettlementNpc
 pub fn glb_for_enemy(id: &str) -> &'static str {
     match id {
         "battle_droid" => "models/droids/Enemy_2Legs_Gun.glb#Scene0",
-        "sith_inquisitor" => "models/characters/Knight.glb#Scene0",
+        "sith_inquisitor" => "models/characters/Suit_M.glb#Scene0",
         "wampa_beast" | "dark_enforcer" => "models/droids/Enemy_Large_Gun.glb#Scene0",
         "stormtrooper" => "models/characters/Spacesuit.glb#Scene0",
         "syndicate_merc" => "models/characters/CyberHero.glb#Scene0",
+        "trandoshan" => "models/characters/Casual_M.glb#Scene0",
         _ => "models/characters/Adventurer_M.glb#Scene0",
     }
 }
@@ -72,7 +79,7 @@ pub fn spawn_star_wars_attachments(
     saber_color: Option<&str>,
     is_wookiee: bool,
 ) {
-    let head_y = if is_wookiee { 2.05 } else { 1.62 };
+    let head_y = if is_wookiee { 1.95 } else { 1.54 };
 
     commands.entity(parent).with_children(|p| {
         // Iconic Helmet / Visor silhouette overlay
@@ -91,27 +98,26 @@ pub fn spawn_star_wars_attachments(
             });
             match style {
                 HelmetStyle::Mando => {
-                    p.spawn((Mesh3d(meshes.add(Sphere::new(0.24))), MeshMaterial3d(hc.clone()), Transform::from_xyz(0.0, head_y, 0.0)));
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.32, 0.07, 0.12))), MeshMaterial3d(vc.clone()), Transform::from_xyz(0.0, head_y + 0.02, -0.20)));
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.07, 0.18, 0.12))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y - 0.08, -0.20)));
-                    // Rangefinder antenna
-                    p.spawn((Mesh3d(meshes.add(Cylinder::new(0.015, 0.32))), MeshMaterial3d(hc), Transform::from_xyz(0.25, head_y + 0.14, 0.0)));
+                    p.spawn((Mesh3d(meshes.add(Sphere::new(0.18))), MeshMaterial3d(hc.clone()), Transform::from_xyz(0.0, head_y, 0.0)));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.24, 0.055, 0.09))), MeshMaterial3d(vc.clone()), Transform::from_xyz(0.0, head_y + 0.02, -0.15)));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.055, 0.14, 0.09))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y - 0.06, -0.15)));
+                    p.spawn((Mesh3d(meshes.add(Cylinder::new(0.012, 0.24))), MeshMaterial3d(hc), Transform::from_xyz(0.19, head_y + 0.11, 0.0)));
                 }
                 HelmetStyle::HoloGlasses => {
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.38, 0.09, 0.10))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.03, -0.21)));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.28, 0.07, 0.08))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.03, -0.16)));
                 }
                 HelmetStyle::TempleGuard => {
-                    p.spawn((Mesh3d(meshes.add(Sphere::new(0.22))), MeshMaterial3d(hc.clone()), Transform::from_xyz(0.0, head_y, 0.0).with_scale(Vec3::new(0.92, 1.08, 0.98))));
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.24, 0.24, 0.12))), MeshMaterial3d(hc.clone()), Transform::from_xyz(0.0, head_y - 0.03, -0.15)));
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.22, 0.045, 0.06))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.03, -0.21)));
+                    p.spawn((Mesh3d(meshes.add(Sphere::new(0.175))), MeshMaterial3d(hc.clone()), Transform::from_xyz(0.0, head_y, 0.0).with_scale(Vec3::new(0.92, 1.08, 0.98))));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.19, 0.19, 0.10))), MeshMaterial3d(hc.clone()), Transform::from_xyz(0.0, head_y - 0.02, -0.12)));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.18, 0.04, 0.05))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.02, -0.17)));
                 }
                 HelmetStyle::Sith => {
-                    p.spawn((Mesh3d(meshes.add(Cylinder::new(0.22, 0.30))), MeshMaterial3d(hc), Transform::from_xyz(0.0, head_y, 0.0)));
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.26, 0.05, 0.08))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.03, -0.20)));
+                    p.spawn((Mesh3d(meshes.add(Cylinder::new(0.175, 0.24))), MeshMaterial3d(hc), Transform::from_xyz(0.0, head_y, 0.0)));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.22, 0.045, 0.06))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.02, -0.16)));
                 }
                 HelmetStyle::Commando | HelmetStyle::Scout => {
-                    p.spawn((Mesh3d(meshes.add(Sphere::new(0.22))), MeshMaterial3d(hc), Transform::from_xyz(0.0, head_y, 0.0)));
-                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.28, 0.07, 0.08))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.02, -0.18)));
+                    p.spawn((Mesh3d(meshes.add(Sphere::new(0.175))), MeshMaterial3d(hc), Transform::from_xyz(0.0, head_y, 0.0)));
+                    p.spawn((Mesh3d(meshes.add(Cuboid::new(0.23, 0.055, 0.07))), MeshMaterial3d(vc), Transform::from_xyz(0.0, head_y + 0.02, -0.15)));
                 }
             }
         } else {
@@ -161,9 +167,9 @@ pub fn spawn_star_wars_attachments(
                 ..default()
             });
             p.spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.46, 0.98, 0.025))),
+                Mesh3d(meshes.add(Cuboid::new(0.38, 0.84, 0.02))),
                 MeshMaterial3d(cm),
-                Transform::from_xyz(0.0, 0.86, 0.21).with_rotation(Quat::from_rotation_x(0.18)),
+                Transform::from_xyz(0.0, 0.88, 0.14).with_rotation(Quat::from_rotation_x(0.14)),
             ));
         }
 
@@ -203,6 +209,12 @@ pub fn spawn_star_wars_attachments(
 }
 
 pub fn char_model_scale(glb_path: &str, species: HeroSpecies) -> f32 {
+    if glb_path.contains("Leela.glb") {
+        return 0.34;
+    }
+    if glb_path.contains("Stan.glb") {
+        return 0.28;
+    }
     if species == HeroSpecies::Droid || glb_path.contains("George.glb") {
         return 0.26;
     }
@@ -217,7 +229,7 @@ pub fn char_model_scale(glb_path: &str, species: HeroSpecies) -> f32 {
     } else if glb_path.contains("Enemy_Flying_Gun.glb") {
         0.90
     } else {
-        0.96
+        0.98
     };
     if species == HeroSpecies::Wookiee { base * 1.18 } else { base }
 }
@@ -289,10 +301,15 @@ pub fn spawn_planet_enemies(
                 SceneRoot(asset_server.load(glb_for_enemy(tpl.id))),
                 Transform::from_scale(Vec3::splat(scale))
                     .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-                StylizeScene::character(Some(tint), 0.45),
+                StylizeScene::character(Some(tint), 0.36),
             ))
             .id();
         commands.entity(root).add_child(scene_ent);
+        commands.entity(root).insert(crate::world::animation::RiggedCharacter {
+            is_holding_saber: tpl.weapon_kind == EnemyWeaponKind::Lightsaber,
+            is_holding_blaster: tpl.weapon_kind == EnemyWeaponKind::Blaster,
+            ..default()
+        });
 
         // Enemy weakspot crest marker glow & Sith blade
         let saber_col = if tpl.weapon_kind == EnemyWeaponKind::Lightsaber {
@@ -334,7 +351,7 @@ pub fn sync_player_body(
     mut std_mats: ResMut<Assets<StandardMaterial>>,
     session: Res<GameSession>,
     wstate: Res<WorldState>,
-    existing: Query<(Entity, &mut Transform, &mut Visibility), With<PlayerBodyRoot>>,
+    existing: Query<(Entity, &mut Transform, &mut Visibility, Option<&mut crate::world::animation::RiggedCharacter>), With<PlayerBodyRoot>>,
     mut local_built: Local<Option<(String, Option<String>, Option<String>)>>,
 ) {
     let Some(hero) = session.active_hero() else { return };
@@ -345,7 +362,7 @@ pub fn sync_player_body(
     );
 
     if local_built.as_ref() != Some(&key) {
-        for (e, _, _) in &existing {
+        for (e, _, _, _) in &existing {
             commands.entity(e).despawn();
         }
         *local_built = Some(key);
@@ -361,6 +378,12 @@ pub fn sync_player_body(
                 Transform::from_xyz(hero.position.x, hero.position.y, hero.position.z),
                 if session.third_person { Visibility::Visible } else { Visibility::Hidden },
                 PlayerBodyRoot,
+                crate::world::animation::RiggedCharacter {
+                    is_hero: true,
+                    is_holding_saber: wep.map(|w| w.kind == WeaponKind::Lightsaber).unwrap_or(false),
+                    is_holding_blaster: wep.map(|w| w.kind == WeaponKind::Blaster).unwrap_or(false),
+                    ..default()
+                },
             ))
             .id();
 
@@ -369,7 +392,7 @@ pub fn sync_player_body(
             .spawn((
                 SceneRoot(asset_server.load(model)),
                 Transform::from_scale(Vec3::splat(scene_scale)).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-                StylizeScene::character(Some(hex_to_color(primary)), 0.35),
+                StylizeScene::character(Some(hex_to_color(primary)), 0.25),
             ))
             .id();
         commands.entity(root).add_child(scene);
@@ -395,7 +418,7 @@ pub fn sync_player_body(
     }
 
     let mut q = existing;
-    if let Ok((_, mut tf, mut vis)) = q.single_mut() {
+    if let Ok((_, mut tf, mut vis, rig_opt)) = q.single_mut() {
         tf.translation = Vec3::new(hero.position.x, hero.position.y, hero.position.z);
         tf.rotation = Quat::from_rotation_y(wstate.yaw);
         *vis = if session.third_person && !session.in_ship {
@@ -403,6 +426,35 @@ pub fn sync_player_body(
         } else {
             Visibility::Hidden
         };
+        if let Some(mut rig) = rig_opt {
+            let hspeed = Vec2::new(wstate.player_vel.x, wstate.player_vel.z).length();
+            rig.speed = hspeed;
+            let wep = session.equipped_weapon();
+            rig.is_holding_saber = wep.map(|w| w.kind == WeaponKind::Lightsaber).unwrap_or(false);
+            rig.is_holding_blaster = wep.map(|w| w.kind == WeaponKind::Blaster).unwrap_or(false);
+            rig.state = if session.dodge_timer > 0.01 {
+                crate::world::animation::CharacterAnimState::DodgeRoll
+            } else if !wstate.grounded {
+                crate::world::animation::CharacterAnimState::JumpAir
+            } else if session.saber_swing_phase > 0.25 && rig.is_holding_saber {
+                rig.attack_timer = session.saber_swing_phase;
+                crate::world::animation::CharacterAnimState::SaberSlash(session.jedi_combo)
+            } else if session.saber_blocking && rig.is_holding_saber {
+                crate::world::animation::CharacterAnimState::SaberGuard
+            } else if session.crouching {
+                crate::world::animation::CharacterAnimState::CrouchSlide
+            } else if hspeed > 10.5 {
+                crate::world::animation::CharacterAnimState::Sprint
+            } else if hspeed > 5.0 {
+                crate::world::animation::CharacterAnimState::Run
+            } else if hspeed > 0.8 {
+                crate::world::animation::CharacterAnimState::Walk
+            } else if rig.is_holding_blaster && session.saber_blocking {
+                crate::world::animation::CharacterAnimState::BlasterAim
+            } else {
+                crate::world::animation::CharacterAnimState::Idle
+            };
+        }
     }
 }
 
@@ -434,6 +486,11 @@ pub fn sync_remote_peers(
                 Transform::from_xyz(p.x, p.y, p.z).with_rotation(Quat::from_rotation_y(p.yaw)),
                 Visibility::Visible,
                 RemotePeerEntity { hero_id: hid.clone() },
+                crate::world::animation::RiggedCharacter {
+                    is_holding_saber: p.weapon_kind == WeaponKind::Lightsaber,
+                    is_holding_blaster: p.weapon_kind == WeaponKind::Blaster,
+                    ..default()
+                },
                 WorldEntity,
             ))
             .id();
@@ -443,7 +500,7 @@ pub fn sync_remote_peers(
             .spawn((
                 SceneRoot(asset_server.load(model)),
                 Transform::from_scale(Vec3::splat(p_scale)).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-                StylizeScene::character(Some(hex_to_color(&p.primary_color)), 0.35),
+                StylizeScene::character(Some(hex_to_color(&p.primary_color)), 0.28),
             ))
             .id();
         commands.entity(root).add_child(scene);
@@ -469,17 +526,16 @@ pub fn sync_remote_peers(
 
 pub fn animate_characters(
     time: Res<Time>,
-    mut anim_q: Query<(&mut Transform, &mut ProceduralCharAnim), Without<EnemyEntity>>,
-    mut npc_q: Query<&mut Transform, (With<NpcEntity>, Without<ProceduralCharAnim>)>,
+    mut anim_q: Query<(&mut Transform, &mut ProceduralCharAnim), (Without<EnemyEntity>, Without<crate::world::animation::SkeletonRig>)>,
+    mut npc_q: Query<&mut Transform, (With<NpcEntity>, Without<ProceduralCharAnim>, Without<crate::world::animation::SkeletonRig>)>,
 ) {
     let t = time.elapsed_secs();
     for (mut tf, anim) in &mut anim_q {
         tf.translation.y = anim.base_y + (t * anim.speed + anim.phase).sin() * anim.bob_amp;
     }
     for mut tf in &mut npc_q {
-        // Gentle idle breathing sway
-        let sway = (t * 1.4 + tf.translation.x * 0.3).sin() * 0.04;
-        tf.scale.y = 1.0 + sway * 0.35;
+        let sway = (t * 1.4 + tf.translation.x * 0.3).sin() * 0.03;
+        tf.scale.y = 1.0 + sway * 0.25;
     }
     let _ = &mut StylizedMaterial::default;
     let _ = &mut StylizedExtension::default;

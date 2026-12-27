@@ -16,9 +16,9 @@ pub fn setup_lighting(mut commands: Commands, session: Res<GameSession>) {
     let p = planet_def(session.current_planet);
     let sd = Vec3::from_array(p.sun_dir).normalize_or_zero();
     let cascades = CascadeShadowConfigBuilder {
-        num_cascades: 3,
-        first_cascade_far_bound: 28.0,
-        maximum_distance: 185.0,
+        num_cascades: 4,
+        first_cascade_far_bound: 22.0,
+        maximum_distance: 220.0,
         ..default()
     }
     .build();
@@ -26,15 +26,31 @@ pub fn setup_lighting(mut commands: Commands, session: Res<GameSession>) {
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(p.sun_color[0], p.sun_color[1], p.sun_color[2]),
-            illuminance: 22_000.0,
+            illuminance: 24_000.0,
             shadows_enabled: true,
-            shadow_depth_bias: 0.03,
-            shadow_normal_bias: 1.2,
+            shadow_depth_bias: 0.025,
+            shadow_normal_bias: 1.0,
             ..default()
         },
-        Transform::from_translation(sd * 90.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_translation(sd * 110.0).looking_at(Vec3::ZERO, Vec3::Y),
         cascades,
         PlanetSunLight,
+    ));
+
+    // Cool sky-bounce fill light from opposite azimuth for sculpted shadows on buildings, characters & ships
+    let bounce_dir = Vec3::new(-sd.x, 0.42, -sd.z).normalize_or_zero();
+    commands.spawn((
+        DirectionalLight {
+            color: Color::srgb(
+                (p.sky_mid[0] * 0.8 + 0.2).min(1.0),
+                (p.sky_mid[1] * 0.8 + 0.2).min(1.0),
+                (p.sky_mid[2] * 0.85 + 0.15).min(1.0),
+            ),
+            illuminance: 3_600.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(bounce_dir * 80.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
     commands.insert_resource(AmbientLight {
@@ -43,7 +59,7 @@ pub fn setup_lighting(mut commands: Commands, session: Res<GameSession>) {
             (p.sky_mid[1] * 0.55 + p.horizon_mix().1 * 0.45).min(1.0),
             (p.sky_mid[2] * 0.55 + p.horizon_mix().2 * 0.45).min(1.0),
         ),
-        brightness: 420.0,
+        brightness: 460.0,
         affects_lightmapped_meshes: true,
     });
 }

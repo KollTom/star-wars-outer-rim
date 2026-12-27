@@ -311,6 +311,32 @@ pub struct CustomHelmet {
     pub armor_bonus: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArmorFeature {
+    JetpackThrusters,
+    EnergyShield,
+    WristFlamethrower,
+    WhistlingBirds,
+    OpticalCloak,
+    GrappleLine,
+    AutoBacta,
+    BeskarRicochet,
+}
+
+impl ArmorFeature {
+    pub const ALL: [ArmorFeature; 8] = [
+        Self::JetpackThrusters,
+        Self::EnergyShield,
+        Self::WristFlamethrower,
+        Self::WhistlingBirds,
+        Self::OpticalCloak,
+        Self::GrappleLine,
+        Self::AutoBacta,
+        Self::BeskarRicochet,
+    ];
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomArmorSet {
@@ -319,12 +345,16 @@ pub struct CustomArmorSet {
     pub material: ArmorMaterialId,
     pub primary_color: String,
     pub accent_color: String,
+    #[serde(default)]
+    pub secondary_color: String,
     pub has_pauldrons: bool,
     pub has_cape: bool,
     pub cape_color: String,
     pub armor_bonus: f32,
     pub shield_bonus: u32,
     pub speed_bonus: f32,
+    #[serde(default)]
+    pub features: Vec<ArmorFeature>,
     pub crafted_at: String,
 }
 
@@ -344,6 +374,33 @@ pub struct CustomMiniDroid {
     pub crafted_at: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShipClassId {
+    TieFighter,
+    TieInterceptor,
+    XWing,
+    #[default]
+    Delta7,
+    Firespray,
+    Yt1300,
+    UWing,
+    CustomFrame,
+}
+
+impl ShipClassId {
+    pub const ALL: [ShipClassId; 8] = [
+        Self::TieFighter,
+        Self::TieInterceptor,
+        Self::XWing,
+        Self::Delta7,
+        Self::Firespray,
+        Self::Yt1300,
+        Self::UWing,
+        Self::CustomFrame,
+    ];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShipModuleType {
@@ -352,9 +409,14 @@ pub enum ShipModuleType {
     WingX,
     WingDelta,
     WingSwept,
+    WingTieHex,
+    WingXfoil,
     EngineIon,
     EngineQuad,
     CannonTwin,
+    TorpedoLauncher,
+    ShieldGenerator,
+    SensorArray,
     Hyperdrive,
     CargoPod,
     DorsalFin,
@@ -377,6 +439,12 @@ pub struct ShipModule {
 pub struct ShipStats {
     pub speed: u32,
     pub hull_hp: u32,
+    #[serde(default)]
+    pub shield_hp: u32,
+    #[serde(default)]
+    pub maneuver: u32,
+    #[serde(default)]
+    pub torpedoes: u32,
     pub cargo: u32,
     pub firepower: u32,
     pub hyperdrive_speed: f32,
@@ -412,6 +480,8 @@ pub struct CustomShip {
     pub id: String,
     pub name: String,
     pub hull_class: String,
+    #[serde(default)]
+    pub ship_class: ShipClassId,
     pub parked_planet: PlanetId,
     pub parked_position: Vec3Data,
     pub parked_rotation_y: f32,
@@ -421,6 +491,47 @@ pub struct CustomShip {
     pub paint_accent: String,
     pub stats: ShipStats,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RumorKind {
+    WildShip,
+    BeskarCache,
+    HighValueTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RumorIntel {
+    pub id: String,
+    pub headline: String,
+    pub description: String,
+    pub planet_id: PlanetId,
+    pub x: f32,
+    pub z: f32,
+    pub kind: RumorKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BountyContract {
+    pub id: String,
+    pub target_name: String,
+    pub target_title: String,
+    pub planet_id: PlanetId,
+    pub sector_hint: String,
+    pub target_x: f32,
+    pub target_z: f32,
+    pub is_airborne_ship: bool,
+    pub escort_count: u32,
+    pub reward_credits: u32,
+    pub reward_beskar: u32,
+    pub reward_xp: u32,
+    #[serde(default)]
+    pub accepted: bool,
+    #[serde(default)]
+    pub completed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -491,6 +602,10 @@ pub struct HeroProfile {
     pub completed_mission_ids: Vec<String>,
     pub unlocked_lore_ids: Vec<String>,
     pub visited_planets: Vec<PlanetId>,
+    #[serde(default)]
+    pub active_bounties: Vec<BountyContract>,
+    #[serde(default)]
+    pub bounty_rep: u32,
     pub stats: HeroStats,
 }
 
@@ -504,6 +619,8 @@ pub enum SettlementNpcRole {
     DroidEngineer,
     ForceMaster,
     Slicer,
+    BountyHunter,
+    ShipDealer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -757,11 +874,71 @@ pub struct ShipModuleOption {
     pub description: &'static str,
     pub speed_mod: i32,
     pub hull_mod: i32,
+    pub shield_mod: i32,
+    pub maneuver_mod: i32,
+    pub torpedo_mod: i32,
     pub cargo_mod: i32,
     pub firepower_mod: i32,
     pub hyperdrive_mod: f32,
     pub cost_credits: u32,
     pub cost: &'static [(ResourceKey, u32)],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ShipCatalogEntry {
+    pub class: ShipClassId,
+    pub name: &'static str,
+    pub hull_class: &'static str,
+    pub description: &'static str,
+    pub cost_credits: u32,
+    pub primary: &'static str,
+    pub accent: &'static str,
+    pub base_speed: i32,
+    pub base_hull: i32,
+    pub base_shield: i32,
+    pub base_maneuver: i32,
+    pub base_torpedoes: i32,
+    pub has_walkable_cabin: bool,
+    pub glb_name: &'static str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ArmorFeatureMeta {
+    pub id: ArmorFeature,
+    pub name: &'static str,
+    pub description: &'static str,
+    pub cooldown_s: f32,
+    pub shield_bonus: u32,
+    pub armor_bonus: f32,
+    pub speed_bonus: f32,
+    pub cost: &'static [(ResourceKey, u32)],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VendorWeaponDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub kind: WeaponKind,
+    pub cost_credits: u32,
+    pub receiver_or_hilt: &'static str,
+    pub barrel_or_emitter: &'static str,
+    pub core_or_crystal: &'static str,
+    pub optic_or_lens: &'static str,
+    pub accent_color: &'static str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VendorArmorDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub material: ArmorMaterialId,
+    pub cost_credits: u32,
+    pub primary: &'static str,
+    pub accent: &'static str,
+    pub has_pauldrons: bool,
+    pub has_cape: bool,
+    pub cape_color: &'static str,
+    pub features: &'static [ArmorFeature],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

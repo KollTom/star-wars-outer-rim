@@ -82,7 +82,7 @@ jobs:
           PID=$!
           trap "kill $PID 2>/dev/null || true" EXIT
           sleep 1.5
-          curl -sf http://127.0.0.1:3099/api/health | grep -q '"version":"3.0.0"'
+          curl -sf http://127.0.0.1:3099/api/health | grep -q '"version":"4.0.0"'
           kill $PID
           wait $PID 2>/dev/null || true
           trap - EXIT
@@ -104,8 +104,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v3.0.0' }}
-          name: "STAR WARS: OUTER RIM ${{ github.ref_type == 'tag' && github.ref_name || 'v3.0.0' }}"
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.0.0' }}
+          name: "STAR WARS: OUTER RIM ${{ github.ref_type == 'tag' && github.ref_name || 'v4.0.0' }}"
           generate_release_notes: true
           body: |
             ### Native Rust Desktop & Dedicated Server Downloads (Zero Browser, Zero Node.js)

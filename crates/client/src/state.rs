@@ -253,6 +253,40 @@ pub struct GameSession {
     pub login_user: String,
     pub login_pass: String,
     pub selected_galaxy_planet: PlanetId,
+
+    // v4.0 Flight Simulator, Ship Cabin, Gadgets, Heat, Rumors & Sabacc
+    pub in_ship_interior: bool,
+    pub saved_planet_pos: Vec3,
+    pub ship_cockpit_view: bool,
+    pub ship_throttle: f32,
+    pub ship_boost: f32,
+    pub ship_shield: f32,
+    pub ship_torpedoes: u32,
+    pub ship_power_mode: u8,
+    pub ship_vtol_hover: bool,
+    pub locked_ship_target: Option<Entity>,
+    pub dodge_timer: f32,
+    pub dodge_cd: f32,
+    pub crouching: bool,
+    pub player_shield: f32,
+    pub max_player_shield: f32,
+    pub gadget_cd: f32,
+    pub cloak_timer: f32,
+    pub imperial_heat: u8,
+    pub heat_decay_timer: f32,
+    pub armor_selected_features: Vec<ArmorFeature>,
+    pub shipyard_subtab: u8,
+    pub active_rumors: Vec<RumorIntel>,
+    pub sabacc: crate::ui::sabacc::SabaccState,
+    pub damage_popups: Vec<DamagePopup>,
+}
+
+#[derive(Debug, Clone)]
+pub struct DamagePopup {
+    pub world_pos: Vec3,
+    pub text: String,
+    pub is_crit: bool,
+    pub ttl: f32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -261,6 +295,7 @@ pub enum InteractTarget {
     None,
     Npc(SettlementNpcDef, String, f32),
     Station(StationType, u8),
+    Prop(crate::world::PropKind, String),
     Ship,
     Resource(Entity),
     DownedPeer(String, String),
@@ -368,6 +403,30 @@ impl GameSession {
             login_user,
             login_pass: String::new(),
             selected_galaxy_planet: PlanetId::Tatooine,
+            in_ship_interior: false,
+            saved_planet_pos: Vec3::new(0.0, 0.0, 18.0),
+            ship_cockpit_view: false,
+            ship_throttle: 0.45,
+            ship_boost: 100.0,
+            ship_shield: 120.0,
+            ship_torpedoes: 6,
+            ship_power_mode: 3,
+            ship_vtol_hover: false,
+            locked_ship_target: None,
+            dodge_timer: 0.0,
+            dodge_cd: 0.0,
+            crouching: false,
+            player_shield: 60.0,
+            max_player_shield: 60.0,
+            gadget_cd: 0.0,
+            cloak_timer: 0.0,
+            imperial_heat: 0,
+            heat_decay_timer: 24.0,
+            armor_selected_features: vec![ArmorFeature::EnergyShield],
+            shipyard_subtab: 0,
+            active_rumors: Vec::new(),
+            sabacc: crate::ui::sabacc::SabaccState { wager: 100, ..default() },
+            damage_popups: Vec::new(),
         }
     }
 
@@ -423,7 +482,7 @@ impl GameSession {
     }
 
     pub fn any_modal_open(&self) -> bool {
-        self.datapad_open || self.pause_open || self.creator_open || self.npc_dialog.is_some() || self.chat_open
+        self.datapad_open || self.pause_open || self.creator_open || self.npc_dialog.is_some() || self.chat_open || self.sabacc.active
     }
 
     pub fn push_toast(&mut self, text: impl Into<String>, accent_amber: bool) {

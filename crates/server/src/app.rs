@@ -57,7 +57,7 @@ async fn health(State(state): State<AppState>) -> Json<ServerHealthResponse> {
     Json(ServerHealthResponse {
         ok: true,
         server_name: state.server_name,
-        version: "3.0.0".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
         online_players: state.hub.online_count(),
         planets: PlanetId::ALL.to_vec(),
         server_time: now_iso(),

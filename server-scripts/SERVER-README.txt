@@ -1,4 +1,4 @@
-STAR WARS: OUTER RIM v3.0 — Dedicated Server (Native Rust)
+STAR WARS: OUTER RIM v4.0 — Dedicated Server (Native Rust)
 ===========================================================
 
 No Node.js, Python, or runtime installation required.

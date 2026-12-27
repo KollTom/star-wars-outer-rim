@@ -5,6 +5,7 @@ pub mod icons;
 pub mod launch;
 pub mod npc_dialog;
 pub mod pause_menu;
+pub mod sabacc;
 
 use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts, EguiPrimaryContextPass};
@@ -55,6 +56,7 @@ impl Plugin for GameUiPlugin {
                     hud::render_hud.run_if(ui_ready.and(in_state(AppMode::Playing).or(in_state(AppMode::Hyperspace)))),
                     datapad::render_datapad.run_if(ui_ready.and(in_state(AppMode::Playing))),
                     npc_dialog::render_npc_dialog.run_if(ui_ready.and(in_state(AppMode::Playing))),
+                    sabacc::render_sabacc_modal.run_if(ui_ready.and(in_state(AppMode::Playing))),
                     pause_menu::render_pause_menu.run_if(ui_ready.and(in_state(AppMode::Playing))),
                 )
                     .chain(),

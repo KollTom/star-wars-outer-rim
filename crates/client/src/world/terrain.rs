@@ -65,11 +65,11 @@ pub fn terrain_height(planet_id: PlanetId, x: f32, z: f32) -> f32 {
     let mut flat_factor = 1.0f32;
     for s in pdef.settlements {
         let d = ((x - s.x).powi(2) + (z - s.z).powi(2)).sqrt();
-        if d < 36.0 {
+        if d < 58.0 {
             flat_factor = 0.0;
             break;
-        } else if d < 66.0 {
-            let t = (d - 36.0) / 30.0;
+        } else if d < 92.0 {
+            let t = (d - 58.0) / 34.0;
             let smooth = t * t * (3.0 - 2.0 * t);
             flat_factor = flat_factor.min(smooth);
         }
@@ -88,8 +88,11 @@ pub fn spawn_planet_terrain(
     meshes: &mut Assets<Mesh>,
     sty_mats: &mut Assets<StylizedMaterial>,
     std_mats: &mut Assets<StandardMaterial>,
+    pbr_lib: &crate::render::pbr_library::PbrLibrary,
     planet_id: PlanetId,
 ) {
+    use crate::render::pbr_library::{pbr_stylized_material, PbrKind};
+
     let pdef = planet_def(planet_id);
     let n = TERRAIN_SEGMENTS;
     let half = TERRAIN_SIZE * 0.5;
@@ -111,27 +114,28 @@ pub fn spawn_planet_terrain(
             positions.push([x, y, z]);
             uvs.push([ix as f32 / n as f32, iz as f32 / n as f32]);
 
-            // Stylized strata + settlement courtyard warmth
             let patch = (color_noise.get([x as f64 * 0.025, z as f64 * 0.025]) * 0.5 + 0.5) as f32;
-            let slope_mix = (y / 14.0).clamp(0.0, 1.0) * 0.55 + patch * 0.45;
+            let slope_mix = (y / 14.0).clamp(0.0, 1.0) * 0.52 + patch * 0.48;
             let mut rgb = c_main.lerp(c_alt, slope_mix);
 
-            // Warm compacted landing courtyard tint near settlements (readable & never black!)
+            // Subtle blending into warm compacted courtyard tint around settlements
             for s in pdef.settlements {
                 let d = ((x - s.x).powi(2) + (z - s.z).powi(2)).sqrt();
-                if d < 28.0 {
-                    let k = 1.0 - (d / 28.0).powi(2);
+                if d < 32.0 {
+                    let k = 1.0 - (d / 32.0).powi(2);
                     let plaza = match pdef.biome {
-                        BiomeKind::Desert => Vec3::new(0.76, 0.64, 0.48),
-                        BiomeKind::Volcanic => Vec3::new(0.42, 0.36, 0.34),
-                        BiomeKind::Ecumenopolis => Vec3::new(0.36, 0.39, 0.45),
-                        BiomeKind::Ice => Vec3::new(0.72, 0.79, 0.86),
-                        _ => Vec3::new(0.62, 0.59, 0.52),
+                        BiomeKind::Desert => Vec3::new(0.84, 0.72, 0.56),
+                        BiomeKind::Volcanic => Vec3::new(0.45, 0.36, 0.34),
+                        BiomeKind::Ecumenopolis => Vec3::new(0.44, 0.48, 0.54),
+                        BiomeKind::Ice => Vec3::new(0.76, 0.82, 0.88),
+                        _ => Vec3::new(0.68, 0.64, 0.56),
                     };
-                    rgb = rgb.lerp(plaza, k * 0.58);
+                    rgb = rgb.lerp(plaza, k * 0.52);
                 }
             }
 
+            // Bright vertex multiplier so Poly Haven diffuse texture shows richly with biome tinting
+            rgb = rgb.lerp(Vec3::ONE, 0.34);
             colors.push([rgb.x.clamp(0.0, 1.0), rgb.y.clamp(0.0, 1.0), rgb.z.clamp(0.0, 1.0), 1.0]);
         }
     }
@@ -157,19 +161,28 @@ pub fn spawn_planet_terrain(
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     mesh.insert_indices(Indices::U32(indices));
-    // Faceted-smooth normals for crisp PEAK-style stylized terrain planes
-    mesh.duplicate_vertices();
-    mesh.compute_flat_normals();
+    // Smooth organic normals + tangents so Poly Haven normal maps catch sunlight richly!
+    mesh.compute_normals();
+    let _ = mesh.generate_tangents();
 
-    let mat = sty_mats.add(StylizedMaterial {
-        base: StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 0.88,
-            metallic: 0.04,
-            ..default()
-        },
-        extension: StylizedExtension::world(pdef.shadow_tint),
-    });
+    let (pbr_kind, uv_scale, rough, metal) = match pdef.biome {
+        BiomeKind::Desert => (PbrKind::Sand, 60.0, 0.92, 0.02),
+        BiomeKind::Volcanic => (PbrKind::Rock, 54.0, 0.88, 0.06),
+        BiomeKind::Ice => (PbrKind::Snow, 48.0, 0.72, 0.04),
+        BiomeKind::Meadow | BiomeKind::Jungle | BiomeKind::Forest => (PbrKind::Forest, 52.0, 0.90, 0.02),
+        BiomeKind::Ecumenopolis | BiomeKind::BeskarDome => (PbrKind::Cobble, 60.0, 0.78, 0.14),
+    };
+
+    let mat = pbr_stylized_material(
+        sty_mats,
+        pbr_lib,
+        pbr_kind,
+        Color::WHITE,
+        uv_scale,
+        rough,
+        metal,
+        StylizedExtension::world(pdef.shadow_tint),
+    );
 
     commands.spawn((
         Mesh3d(meshes.add(mesh)),
@@ -177,6 +190,36 @@ pub fn spawn_planet_terrain(
         Transform::IDENTITY,
         WorldEntity,
     ));
+
+    // Paved sandstone/metal courtyard apron beneath each settlement for crafted architectural grounding
+    for s in pdef.settlements {
+        let base_y = terrain_height(planet_id, s.x, s.z);
+        let (plaza_kind, plaza_tint, plaza_scale) = match pdef.biome {
+            BiomeKind::Volcanic => (PbrKind::Grate, Color::srgb(0.46, 0.39, 0.37), 28.0),
+            BiomeKind::Ecumenopolis | BiomeKind::BeskarDome => (PbrKind::Metal, Color::srgb(0.68, 0.72, 0.78), 24.0),
+            BiomeKind::Desert => (PbrKind::Plaster, Color::srgb(0.88, 0.76, 0.60), 22.0),
+            BiomeKind::Ice => (PbrKind::Metal, Color::srgb(0.76, 0.84, 0.92), 24.0),
+            _ => (PbrKind::Cobble, Color::srgb(0.88, 0.86, 0.80), 26.0),
+        };
+        let plaza_mat = pbr_stylized_material(
+            sty_mats,
+            pbr_lib,
+            plaza_kind,
+            plaza_tint,
+            plaza_scale,
+            0.84,
+            if plaza_kind == PbrKind::Metal || plaza_kind == PbrKind::Grate { 0.30 } else { 0.03 },
+            StylizedExtension::world(pdef.shadow_tint),
+        );
+        let mut apron = Cylinder::new(30.0, 0.10).mesh().build();
+        let _ = apron.generate_tangents();
+        commands.spawn((
+            Mesh3d(meshes.add(apron)),
+            MeshMaterial3d(plaza_mat),
+            Transform::from_xyz(s.x, base_y + 0.02, s.z),
+            WorldEntity,
+        ));
+    }
 
     // Mustafar molten lava river sea!
     if pdef.biome == BiomeKind::Volcanic {

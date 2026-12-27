@@ -30,7 +30,7 @@ async fn main() {
         .parse()
         .expect("Invalid HOST:PORT bind address");
 
-    tracing::info!("{server_name} v3.0.0 listening on http://{addr} (db: {db_path})");
+    tracing::info!("{server_name} v{} listening on http://{addr} (db: {db_path})", env!("CARGO_PKG_VERSION"));
 
     let listener = tokio::net::TcpListener::bind(addr)
         .await

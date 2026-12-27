@@ -34,7 +34,7 @@ async fn register_hero_sync_immutable_identity_and_ws_multiplayer() {
         .await
         .unwrap();
     assert!(health.ok);
-    assert_eq!(health.version, "3.0.0");
+    assert_eq!(health.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(health.planets.len(), 8);
 
     // Register player

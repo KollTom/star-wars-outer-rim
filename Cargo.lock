@@ -4790,7 +4790,7 @@ dependencies = [
 
 [[package]]
 name = "starwars-outer-rim"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "bevy",
  "bevy_egui",
@@ -4813,7 +4813,7 @@ dependencies = [
 
 [[package]]
 name = "starwars-outer-rim-server"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "axum",
  "chrono",
@@ -4836,7 +4836,7 @@ dependencies = [
 
 [[package]]
 name = "starwars-shared"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "chrono",
  "serde",
