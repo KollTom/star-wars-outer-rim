@@ -1,0 +1,35 @@
+{
+  "name": "starfront-outer-rim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "STARFRONT: OUTER RIM — 3D Star Wars-inspired Open-World Sandbox Life Simulator with online multiplayer, offline singleplayer, and VPS cloud sync",
+  "workspaces": [
+    "shared",
+    "server",
+    "client",
+    "desktop"
+  ],
+  "scripts": {
+    "dev": "npm run build --workspace=@starfront/shared && concurrently -n srv,cli -c cyan,yellow \"npm run dev --workspace=@starfront/server\" \"npm run dev --workspace=@starfront/client\"",
+    "dev:server": "npm run build --workspace=@starfront/shared && npm run dev --workspace=@starfront/server",
+    "dev:client": "npm run build --workspace=@starfront/shared && npm run dev --workspace=@starfront/client",
+    "dev:desktop": "npm run build --workspace=@starfront/shared && npm run build --workspace=@starfront/client && npm run start --workspace=@starfront/desktop",
+    "build:shared": "npm run build --workspace=@starfront/shared",
+    "build:server": "npm run build --workspace=@starfront/shared && npm run build --workspace=@starfront/server",
+    "build:client": "npm run build --workspace=@starfront/shared && npm run build --workspace=@starfront/client",
+    "build": "npm run build:shared && npm run build:server && npm run build:client",
+    "build:win": "npm run build && npm run dist:win --workspace=@starfront/desktop",
+    "build:linux": "npm run build && npm run dist:linux --workspace=@starfront/desktop",
+    "typecheck": "npm run build:shared && npm run typecheck --workspace=@starfront/server && npm run typecheck --workspace=@starfront/client",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
